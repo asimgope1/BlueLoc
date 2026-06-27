@@ -129,7 +129,8 @@ const BluetoothScanner = ({navigation}) => {
   };
 
   const handleDiscoverPeripheral = peripheral => {
-    if (peripheral && peripheral.name === 'EPSUMLABS') {
+    const name = peripheral.name || peripheral.advertising?.localName || '';
+    if (peripheral && name.startsWith('EPSUM')) {
       setDevices(prevDevices => {
         if (!prevDevices.find(d => d.id === peripheral.id)) {
           return [...prevDevices, peripheral];
@@ -179,21 +180,43 @@ const BluetoothScanner = ({navigation}) => {
           await BleManager.disconnect(deviceId);
           resetConnection();
         } else {
+          console.log(`Connecting to ${deviceId}...`);
           await BleManager.connect(deviceId);
+          
+          if (Platform.OS === 'android' && device.bonded !== true) {
+            try {
+              await BleManager.createBond(deviceId);
+              console.log('🔐 Bonding successful');
+            } catch (bondErr) {
+              console.warn('⚠️ Bonding failed:', bondErr.message);
+            }
+          }
+
+          console.log('Retrieving services...');
+          await fetchServices(deviceId);
+
           setConnectedDevice(deviceId);
-          fetchServices(deviceId);
           Alert.alert(
             'Connected',
             `Successfully connected to device ${deviceId}`,
           );
         }
       } catch (error) {
+        console.warn('Connection or service retrieval failed:', error);
+        if (Platform.OS === 'android') {
+          try {
+            await BleManager.refreshCache(deviceId);
+          } catch (refreshErr) {
+            console.warn('⚠️ Cache refresh failed:', refreshErr.message);
+          }
+        }
         Alert.alert('Error', 'Failed to connect to device.');
+        resetConnection();
       } finally {
         setIsLoading(false);
       }
     },
-    [connectedDevice],
+    [connectedDevice, fetchServices],
   );
 
   const fetchServices = useCallback(async deviceId => {

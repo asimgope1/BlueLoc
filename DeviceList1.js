@@ -107,7 +107,7 @@ const DeviceList1 = ({
 
   const connectableDevices = devices?.filter(
     (device, index, self) =>
-      device.advertising?.isConnectable &&
+      device.advertising?.isConnectable !== false &&
       index === self.findIndex(d => d.id === device.id),
   );
 
@@ -134,7 +134,7 @@ const DeviceList1 = ({
         <Text style={styles.deviceText}>ID: {item.id}</Text>
         <Text style={styles.deviceText}>RSSI: {item.rssi}</Text>
         <Text style={styles.deviceText}>
-          Name: {item.advertising.localName || 'Unknown'}
+          Name: {item.name || item.advertising?.localName || 'Unknown'}
         </Text>
 
         <View style={styles.buttonContainer}>
@@ -210,50 +210,38 @@ const DeviceList1 = ({
       return;
     }
   
-    const defaultValues = {
-      url: '',
-      '0004': '',
-      '0005': '',
-      '0006': '',
-      '0007': '4',
-      '0008': '',
-      '0009': '',
-      '0010': '',
-      '0011': '',
-      '0012': '',
-      '0013': '',
-      '0014': '',
-      '0015': '',
-    };
-  
-    const urlToUse = isConnected ? inputValues.url || '' : defaultValues.url;
     const valuesToSend = {};
   
     // --- Split URL into chunks (0001–0003)
-    if (urlToUse.length > 0) valuesToSend['0001'] = urlToUse.slice(0, 19);
-    if (urlToUse.length > 19) valuesToSend['0002'] = urlToUse.slice(19, 38);
-    if (urlToUse.length > 38) valuesToSend['0003'] = urlToUse.slice(38, 57);
+    const urlToUse = inputValues.url || '';
+    if (urlToUse.trim().length > 0) {
+      valuesToSend['0001'] = urlToUse.slice(0, 19);
+      if (urlToUse.length > 19) valuesToSend['0002'] = urlToUse.slice(19, 38);
+      if (urlToUse.length > 38) valuesToSend['0003'] = urlToUse.slice(38, 57);
+    }
   
     // --- Handle APN (0004–0005)
-    const apnInput = inputValues['0004'] || '' + (inputValues['0005'] || '');
-    if (apnInput.length > 0) {
+    const apnInput = (inputValues['0004'] || '') + (inputValues['0005'] || '');
+    if (apnInput.trim().length > 0) {
       valuesToSend['0004'] = apnInput.slice(0, 19);
       if (apnInput.length > 19) valuesToSend['0005'] = apnInput.slice(19, 38);
     }
   
     // --- Handle remaining fields (0006–0009)
     ['0006', '0007', '0008', '0009'].forEach(key => {
-      valuesToSend[key] =
-        isConnected && inputValues[key]
-          ? inputValues[key]
-          : defaultValues[key];
+      const val = inputValues[key];
+      if (val !== undefined && val !== null && val.toString().trim() !== '') {
+        valuesToSend[key] = val.toString();
+      }
     });
   
     // --- Handle phone numbers (0010–0015)
     for (let i = 10; i <= 15; i++) {
       const key = `00${i}`;
-      valuesToSend[key] =
-        isConnected && inputValues[key] ? inputValues[key] : defaultValues[key];
+      const val = inputValues[key];
+      if (val !== undefined && val !== null && val.toString().trim() !== '') {
+        valuesToSend[key] = val.toString();
+      }
     }
   
     const combinedURL =

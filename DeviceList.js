@@ -98,7 +98,7 @@ const DeviceList = ({
 
   const connectableDevices = devices?.filter(
     (device, index, self) =>
-      device.advertising?.isConnectable &&
+      device.advertising?.isConnectable !== false &&
       index === self.findIndex(d => d.id === device.id),
   );
 
@@ -121,7 +121,7 @@ const DeviceList = ({
         <Text style={styles.deviceText}>ID: {item.id}</Text>
         <Text style={styles.deviceText}>RSSI: {item.rssi}</Text>
         <Text style={styles.deviceText}>
-          Name: {item.advertising.localName || 'Unknown'}
+          Name: {item.name || item.advertising?.localName || 'Unknown'}
         </Text>
 
         <View style={styles.buttonContainer}>
