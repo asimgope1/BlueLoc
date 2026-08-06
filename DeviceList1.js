@@ -91,7 +91,7 @@ const DeviceList1 = ({
     }
 
     if (scannedData && typeof scannedData === 'object') {
-      const {url, apn, topic, sleepTime, port, freq, deepSleep, spd} =
+      const {url, apn, topic, sleepTime, port, freq, sleepIterations, deepSleep, spd, gpsModel, bluetoothGps} =
         scannedData;
       const sanitizedUrl = (url || '').trim();
       setInputValues(prev => ({
@@ -105,7 +105,8 @@ const DeviceList1 = ({
         '0007': sleepTime ? sleepTime.toString() : '4',
         '0008': port ? port.toString() : '',
         '0009': freq ? (parseInt(freq, 10) > 1000 ? (parseInt(freq, 10) / 1000).toString() : freq.toString()) : '10',
-        '0010': deepSleep ? deepSleep.toString() : '',
+        '0010': sleepIterations ? sleepIterations.toString() : (deepSleep ? deepSleep.toString() : ''),
+        '0015': gpsModel || bluetoothGps || 'Model 34',
         '0017': spd ? spd.toString() : '',
         url: sanitizedUrl,
       }));
@@ -236,8 +237,8 @@ const DeviceList1 = ({
       if (apnInput.length > 19) valuesToSend['0005'] = apnInput.slice(19, 38);
     }
 
-    // --- Single-key fields: Topic, ADXL Sleep, Port, Frequency, Deep Sleep, Speed Limit
-    ['0006', '0007', '0008', '0009', '0010', '0014'].forEach(key => {
+    // --- Single-key fields: Topic, ADXL Sleep, Port, Frequency, Sleep Iterations, Speed Limit, Bluetooth GPS
+    ['0006', '0007', '0008', '0009', '0010', '0014', '0015'].forEach(key => {
       const val = inputValues[key];
       if (val !== undefined && val !== null && val.toString().trim() !== '') {
         valuesToSend[key] = val.toString();
@@ -450,11 +451,11 @@ const DeviceList1 = ({
               placeholder="Select Frequency"
             />
 
-            {/* Deep Sleep → 0010 */}
-            <Text style={styles.fieldHeader}>Deep Sleep (ms)</Text>
+            {/* Sleep Iterations → 0010 */}
+            <Text style={styles.fieldHeader}>Sleep Iterations</Text>
             <TextInput
               style={styles.input}
-              placeholder="Enter Deep Sleep value (e.g. 2147483647)"
+              placeholder="Enter number of iterations (e.g. 10, 25, 50, 100)"
               placeholderTextColor="#aaa"
               keyboardType="numeric"
               value={inputValues['0010'] || ''}
@@ -485,6 +486,19 @@ const DeviceList1 = ({
                 />
               </View>
             ))}
+
+            {/* Bluetooth GPS (Model 34) → 0015 */}
+            <Text style={styles.fieldHeader}>Bluetooth GPS (Model 34)</Text>
+            <TextInput
+              style={styles.input}
+              placeholder="Enter Bluetooth GPS (e.g. Model 34)"
+              placeholderTextColor="#aaa"
+              value={inputValues['0015'] || 'Model 34'}
+              onChangeText={text =>
+                setInputValues(prev => ({...prev, '0015': text}))
+              }
+              maxLength={20}
+            />
 
             {/* Speed Limit → 0014 */}
             <Text style={styles.fieldHeader}>Speed Limit</Text>

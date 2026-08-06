@@ -205,8 +205,47 @@ const BLEScan = ({route, navigation}) => {
           return;
         }
 
+        // Stop scanning before connecting to prevent BLE stack hanging
+        try {
+          await BleManager.stopScan();
+          setScanning(false);
+          setIsSearching(false);
+        } catch (stopErr) {
+          console.warn('⚠️ stopScan failed before connect:', stopErr);
+        }
+
         console.log(`🔗 Connecting to ${deviceId} (${deviceName})...`);
-        await BleManager.connect(deviceId);
+
+        // Connection lifecycle with 12s timeout & 1 retry
+        let connected = false;
+        let attempt = 0;
+        let lastError = null;
+
+        while (!connected && attempt < 2) {
+          attempt++;
+          try {
+            console.log(`📡 Connection attempt ${attempt}...`);
+            const connectPromise = BleManager.connect(deviceId);
+            const timeoutPromise = new Promise((_, reject) =>
+              setTimeout(
+                () => reject(new Error('Connection timed out')),
+                12000,
+              ),
+            );
+            await Promise.race([connectPromise, timeoutPromise]);
+            connected = true;
+          } catch (connErr) {
+            lastError = connErr;
+            console.warn(`⚠️ Attempt ${attempt} failed:`, connErr.message);
+            if (attempt < 2) {
+              await new Promise(res => setTimeout(res, 1000));
+            }
+          }
+        }
+
+        if (!connected) {
+          throw lastError || new Error('Failed to connect to device');
+        }
 
         // Android bonding
         if (Platform.OS === 'android' && device.bonded !== true) {
@@ -232,24 +271,32 @@ const BLEScan = ({route, navigation}) => {
         }
 
         // Retrieve services and characteristics
+        console.log('🔍 Discovering services & characteristics...');
         const servicesData = await BleManager.retrieveServices(deviceId);
 
-        // 🧾 Log entire data as formatted JSON
         console.log('📋 Full Services & Characteristics JSON:');
         console.log(JSON.stringify(servicesData, null, 2));
 
-        // Also log UUIDs separately if you want a quick glance
-        console.log(
-          '📡 Services:',
-          servicesData.services.map(s => s.uuid),
-        );
-        console.log('🧬 Characteristics:', servicesData.characteristics);
+        setServices(servicesData.services || []);
+        setCharacteristics(servicesData.characteristics || []);
 
-        setServices(servicesData.services);
-        setCharacteristics(servicesData.characteristics);
+        // Verify OTA Base Address Characteristic (0xFE22)
+        const otaChar = servicesData.characteristics?.find(
+          c =>
+            c.characteristic.toLowerCase() === UUID_BASE_ADDR.toLowerCase() &&
+            c.service.toLowerCase() === SERVICE_UUID.toLowerCase(),
+        );
+
+        if (otaChar) {
+          console.log('✅ Verified OTA Characteristic (0xFE22)');
+        } else {
+          console.warn(
+            '⚠️ Connected, but OTA Base Address Characteristic (0xFE22) was not found.',
+          );
+        }
 
         // Subscribe to HR notifications if available
-        const hrChar = servicesData.characteristics.find(
+        const hrChar = servicesData.characteristics?.find(
           c =>
             c.service.toLowerCase() === '180d' &&
             c.characteristic.toLowerCase() === '2a37' &&
@@ -265,7 +312,12 @@ const BLEScan = ({route, navigation}) => {
           console.log('🔔 Subscribed to Heart Rate notifications (0x2A37)');
         }
 
-        Alert.alert('Connected', `Connected to ${deviceId}`);
+        Alert.alert(
+          'Connected',
+          `Successfully connected to ${deviceName}\n${
+            otaChar ? '✅ OTA Characteristic Verified' : '⚠️ OTA Characteristic Missing'
+          }`,
+        );
       } catch (error) {
         console.warn(
           '❌ Connection or service discovery failed:',
@@ -281,7 +333,10 @@ const BLEScan = ({route, navigation}) => {
           }
         }
 
-        Alert.alert('Error', 'Failed to connect or retrieve services.');
+        Alert.alert(
+          'Connection Error',
+          error.message || 'Failed to connect or retrieve services.',
+        );
         resetConnection();
       } finally {
         setIsLoading(false);
@@ -289,6 +344,7 @@ const BLEScan = ({route, navigation}) => {
     },
     [connectedDevice],
   );
+
 
   const fetchServices = useCallback(async deviceId => {
     try {
