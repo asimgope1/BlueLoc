@@ -5,6 +5,7 @@ import {
   StyleSheet,
   Text,
   View,
+  TextInput,
 } from 'react-native';
 import React, {useState, useEffect} from 'react';
 import {
@@ -13,65 +14,62 @@ import {
   useCameraPermission,
   useCodeScanner,
 } from 'react-native-vision-camera';
-import {TextInput} from 'react-native';
 
 const QRSCANNER = ({onScan}) => {
-  // Accept onScan callback as a prop
   const {hasPermission, requestPermission} = useCameraPermission();
   const device = useCameraDevice('back');
   const [latestScannedData, setLatestScannedData] = useState(null);
-  const [isCameraActive, setIsCameraActive] = useState(true); // Manage camera active state
+  const [isCameraActive, setIsCameraActive] = useState(true);
 
   useEffect(() => {
+    let cancelled = false;
     (async () => {
-      if (!hasPermission) {
-        await requestPermission();
-        await cameraGranted();
+      if (hasPermission) {
+        return;
+      }
+      const granted = await requestPermission();
+      if (cancelled) {
+        return;
+      }
+      if (!granted) {
+        const legacy = await PermissionsAndroid.request(
+          PermissionsAndroid.PERMISSIONS.CAMERA,
+          {
+            title: 'Camera Permission Required',
+            message: 'App needs access to your Camera so you can scan QR codes.',
+            buttonNeutral: 'Ask Me Later',
+            buttonNegative: 'Cancel',
+            buttonPositive: 'OK',
+          },
+        );
+        if (cancelled) {
+          return;
+        }
+        if (legacy !== PermissionsAndroid.RESULTS.GRANTED) {
+          Alert.alert(
+            'Camera Permission Denied',
+            'Camera permission is required to scan QR codes. Open settings to enable it?',
+            [
+              {text: 'Cancel', style: 'cancel'},
+              {text: 'OK', onPress: () => Linking.openSettings()},
+            ],
+          );
+        }
       }
     })();
-  }, [hasPermission]);
-
-  const cameraGranted = async () =>
-    await PermissionsAndroid.request(PermissionsAndroid.PERMISSIONS.CAMERA, {
-      title: 'Camera Permission Required',
-      message: 'App needs access to your Camera so you can take pictures.',
-      buttonNeutral: 'Ask Me Later',
-      buttonNegative: 'Cancel',
-      buttonPositive: 'OK',
-    });
-
-  // Check if permission is granted
-  if (cameraGranted === PermissionsAndroid.RESULTS.GRANTED) {
-    console.log('Camera permission granted');
-  } else {
-    Alert.alert(
-      'Camera Permission Denied',
-      'Camera permission is required to take photos. Would you like to open the app settings to enable it?',
-      [
-        {
-          text: 'Cancel',
-          style: 'cancel',
-        },
-        {
-          text: 'OK',
-          onPress: () => {
-            // Linking.openSettings();
-          },
-        },
-      ],
-    );
-    console.log('Camera permission denied');
-  }
+    return () => {
+      cancelled = true;
+    };
+  }, [hasPermission, requestPermission]);
 
   const codeScanner = useCodeScanner({
-    codeTypes: ['qr', 'ean-13'], // Specify the types of codes to scan
+    codeTypes: ['qr', 'ean-13'],
     onCodeScanned: codes => {
       if (codes.length > 0) {
-        const scannedData = codes[0].value; // Get the first scanned code
-        setLatestScannedData(scannedData); // Update the local state
-        console.log(scannedData);
-        setIsCameraActive(false); // Stop the camera after scanning
-        onScan(scannedData); // Call the callback with the scanned data
+        const scannedData = codes[0].value;
+        setLatestScannedData(scannedData);
+        setIsCameraActive(false);
+        onScan(scannedData);
       }
     },
   });
@@ -84,24 +82,32 @@ const QRSCANNER = ({onScan}) => {
     );
   }
 
+  if (!hasPermission) {
+    return (
+      <View style={styles.container}>
+        <Text style={styles.noDeviceText}>Camera permission required</Text>
+      </View>
+    );
+  }
+
   return (
     <View style={styles.container}>
       <Camera
         style={StyleSheet.absoluteFill}
         codeScanner={codeScanner}
         device={device}
-        isActive={isCameraActive} // Stop the camera once a code is scanned
+        isActive={isCameraActive}
       />
-      {latestScannedData && (
+      {latestScannedData ? (
         <View style={styles.resultContainer}>
           <TextInput
             placeholder="Scanned Code"
-            value={latestScannedData} // Set the value of TextInput to the scanned data
+            value={latestScannedData}
             style={styles.input}
-            editable={false} // Make it non-editable
+            editable={false}
           />
         </View>
-      )}
+      ) : null}
     </View>
   );
 };
@@ -111,7 +117,7 @@ const styles = StyleSheet.create({
     flex: 1,
     justifyContent: 'center',
     alignItems: 'center',
-    backgroundColor: '#f4f4f4', // Light background for the overall screen
+    backgroundColor: '#f4f4f4',
   },
   noDeviceText: {
     fontSize: 18,
@@ -121,15 +127,15 @@ const styles = StyleSheet.create({
   },
   resultContainer: {
     position: 'absolute',
-    bottom: 80, // Space it a little higher than the bottom
+    bottom: 80,
     left: 20,
     right: 20,
-    backgroundColor: 'rgba(0, 0, 0, 0.7)', // Semi-transparent black background
+    backgroundColor: 'rgba(0, 0, 0, 0.7)',
     padding: 15,
     borderRadius: 10,
     alignItems: 'center',
     justifyContent: 'center',
-    width: '90%', // Adjust width for better appearance
+    width: '90%',
     shadowColor: '#000',
     shadowOffset: {width: 0, height: 4},
     shadowOpacity: 0.3,

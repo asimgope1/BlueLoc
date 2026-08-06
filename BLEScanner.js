@@ -30,7 +30,6 @@ import {
   startConnecting,
   stopConnecting,
 } from './bluetoothSlice';
-import { CLIENT_RENEG_LIMIT } from 'tls';
 
 const BluetoothScanner = ({ navigation }) => {
   const [scanning, setScanning] = useState(false);
