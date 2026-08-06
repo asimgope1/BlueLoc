@@ -1,6 +1,5 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
- xmlns:tools="http://schemas.android.com/tools"
-    package="com.blueloc">
+ xmlns:tools="http://schemas.android.com/tools">
 
     <uses-permission android:name="android.permission.INTERNET" />
         <uses-permission android:name="android.permission.BLUETOOTH" tools:remove="android:maxSdkVersion" />
@@ -18,12 +17,14 @@
 
     <application
       android:name=".MainApplication"
-       android:usesCleartextTraffic="true"
+      android:usesCleartextTraffic="true"
+      android:extractNativeLibs="true"
       android:label="@string/app_name"
       android:icon="@mipmap/ic_launcher"
       android:roundIcon="@mipmap/ic_launcher"
       android:allowBackup="false"
       android:theme="@style/AppTheme">
+
        <meta-data
             android:name="com.google.android.nearby.messages.API_KEY"
             android:value="AIzaSyCEuEqMcVOuS_eSFF8ksTnaezUZkR06TgY" />

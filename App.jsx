@@ -1,7 +1,10 @@
 // App.js
+import 'react-native-gesture-handler';
 import React from 'react';
 import {Provider} from 'react-redux';
-import {SafeAreaView, StyleSheet} from 'react-native';
+import {StyleSheet} from 'react-native';
+import {GestureHandlerRootView} from 'react-native-gesture-handler';
+import {SafeAreaProvider, SafeAreaView} from 'react-native-safe-area-context';
 import {NavigationContainer} from '@react-navigation/native';
 import {createStackNavigator} from '@react-navigation/stack';
 import store from './store';
@@ -16,54 +19,58 @@ const Stack = createStackNavigator();
 
 const App = () => {
   return (
-    <Provider store={store}>
-      <NavigationContainer>
-        <SafeAreaView style={styles.container}>
-          <Stack.Navigator
-            initialRouteName="Home"
-            screenOptions={{
-              headerStyle: {
-                backgroundColor: '#007AFF',
-              },
-              headerTintColor: '#fff',
-              headerTitleStyle: {
-                fontWeight: 'bold',
-              },
-            }}>
-            <Stack.Screen
-              name="BLEScanner"
-              component={BLEScanner}
-              options={{headerShown: false}}
-            />
-            <Stack.Screen
-              name="Home"
-              component={Home}
-              options={{headerShown: false}}
-            />
-            <Stack.Screen
-              name="BLEScan"
-              component={BLEScan}
-              options={{headerShown: false}}
-            />
-            <Stack.Screen
-              name="MapView"
-              component={MapView}
-              options={{title: 'Map View'}}
-            />
-            <Stack.Screen
-              name="IndoorMapScreen"
-              component={IndoorMapScreen}
-              options={{title: 'Indoor Map'}}
-            />
-            <Stack.Screen
-              name="Nearby"
-              component={NearbyDevices}
-              options={{title: 'Nearby Devices'}}
-            />
-          </Stack.Navigator>
-        </SafeAreaView>
-      </NavigationContainer>
-    </Provider>
+    <GestureHandlerRootView style={styles.container}>
+      <SafeAreaProvider>
+        <Provider store={store}>
+          <NavigationContainer>
+            <SafeAreaView style={styles.container}>
+              <Stack.Navigator
+                initialRouteName="Home"
+                screenOptions={{
+                  headerStyle: {
+                    backgroundColor: '#007AFF',
+                  },
+                  headerTintColor: '#fff',
+                  headerTitleStyle: {
+                    fontWeight: 'bold',
+                  },
+                }}>
+                <Stack.Screen
+                  name="BLEScanner"
+                  component={BLEScanner}
+                  options={{headerShown: false}}
+                />
+                <Stack.Screen
+                  name="Home"
+                  component={Home}
+                  options={{headerShown: false}}
+                />
+                <Stack.Screen
+                  name="BLEScan"
+                  component={BLEScan}
+                  options={{headerShown: false}}
+                />
+                <Stack.Screen
+                  name="MapView"
+                  component={MapView}
+                  options={{title: 'Map View'}}
+                />
+                <Stack.Screen
+                  name="IndoorMapScreen"
+                  component={IndoorMapScreen}
+                  options={{title: 'Indoor Map'}}
+                />
+                <Stack.Screen
+                  name="Nearby"
+                  component={NearbyDevices}
+                  options={{title: 'Nearby Devices'}}
+                />
+              </Stack.Navigator>
+            </SafeAreaView>
+          </NavigationContainer>
+        </Provider>
+      </SafeAreaProvider>
+    </GestureHandlerRootView>
   );
 };
 
@@ -75,3 +82,4 @@ const styles = StyleSheet.create({
 });
 
 export default App;
+

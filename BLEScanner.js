@@ -1,4 +1,4 @@
-import React, {useState, useEffect, useCallback} from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import {
   View,
   Text,
@@ -13,7 +13,6 @@ import {
   KeyboardAvoidingView,
   StatusBar,
   Platform,
-  ScrollView,
   Modal,
   TextInput,
   BackHandler,
@@ -21,8 +20,8 @@ import {
 import DeviceList1 from './DeviceList1';
 import RadarAnimation from './RadarAnimation';
 import BleManager from 'react-native-ble-manager';
-import {Buffer} from 'buffer';
-import {useDispatch, useSelector} from 'react-redux';
+import { Buffer } from 'buffer';
+import { useDispatch, useSelector } from 'react-redux';
 import {
   connectDevice,
   disconnectDevice,
@@ -31,8 +30,9 @@ import {
   startConnecting,
   stopConnecting,
 } from './bluetoothSlice';
+import { CLIENT_RENEG_LIMIT } from 'tls';
 
-const BluetoothScanner = ({navigation}) => {
+const BluetoothScanner = ({ navigation }) => {
   const [scanning, setScanning] = useState(false);
   const [isSearching, setIsSearching] = useState(true);
   const [devices, setDevices] = useState([]);
@@ -43,7 +43,11 @@ const BluetoothScanner = ({navigation}) => {
   const [inputValue, setInputValue] = useState(''); // Input value for writing
   const [selectedCharacteristic, setSelectedCharacteristic] = useState(null); // Selected characteristic for writing
 
-  const {width: WIDTH} = Dimensions.get('window');
+  const { width: WIDTH } = Dimensions.get('window');
+
+  const handleViewDetails = useCallback(device => {
+    Alert.alert('Device Details', JSON.stringify(device));
+  }, []);
 
   useEffect(() => {
     const backAction = () => {
@@ -82,7 +86,7 @@ const BluetoothScanner = ({navigation}) => {
       }
     };
 
-    BleManager.start({showAlert: false});
+    BleManager.start({ showAlert: false });
     requestPermissions();
     enableBluetooth(); // Prompt to enable Bluetooth
 
@@ -129,11 +133,14 @@ const BluetoothScanner = ({navigation}) => {
   };
 
   const handleDiscoverPeripheral = peripheral => {
-    const name = peripheral.name || peripheral.advertising?.localName || '';
-    if (peripheral && name.startsWith('EPSUM')) {
+    const name =
+      peripheral.name || peripheral.advertising?.localName || '';
+    const isEpsum = name.toUpperCase().startsWith('EPSUM');
+
+    if (isEpsum) {
       setDevices(prevDevices => {
         if (!prevDevices.find(d => d.id === peripheral.id)) {
-          return [...prevDevices, peripheral];
+          return [...prevDevices, { ...peripheral, resolvedName: name }];
         }
         return prevDevices;
       });
@@ -180,9 +187,18 @@ const BluetoothScanner = ({navigation}) => {
           await BleManager.disconnect(deviceId);
           resetConnection();
         } else {
+          console.log('Stopping active scan before connection...');
+          try {
+            await BleManager.stopScan();
+            setScanning(false);
+            setIsSearching(false);
+          } catch (scanErr) {
+            console.warn('Error stopping scan:', scanErr.message);
+          }
+
           console.log(`Connecting to ${deviceId}...`);
           await BleManager.connect(deviceId);
-          
+
           if (Platform.OS === 'android' && device.bonded !== true) {
             try {
               await BleManager.createBond(deviceId);
@@ -267,8 +283,15 @@ const BluetoothScanner = ({navigation}) => {
       setIsLoading(true);
 
       try {
-        const byteArray = textStringToAsciiArray(inputValue.toString());
-        await BleManager.writeWithoutResponse(
+        let byteArray;
+        if (Buffer.isBuffer(inputValue)) {
+          byteArray = Array.from(inputValue);
+        } else if (Array.isArray(inputValue)) {
+          byteArray = inputValue;
+        } else {
+          byteArray = textStringToAsciiArray(inputValue.toString());
+        }
+        await BleManager.write(
           connectedDevice,
           service,
           selectedCharacteristic,
@@ -290,14 +313,13 @@ const BluetoothScanner = ({navigation}) => {
     return Array.from(str).map(char => char.charCodeAt(0));
   };
 
-  console.log('sacn devices', devices[0]);
   return (
     <View style={styles.container}>
       <StatusBar barStyle="light-content" backgroundColor="#007AFF" />
       <KeyboardAvoidingView
-        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
         style={styles.keyboardAvoidingView}>
-        <ScrollView contentContainerStyle={styles.scrollViewContent}>
+        <View style={styles.scrollViewContent}>
           {isSearching ? (
             <RadarAnimation />
           ) : (
@@ -316,9 +338,7 @@ const BluetoothScanner = ({navigation}) => {
               <DeviceList1
                 devices={devices}
                 onConnect={connectToDevice}
-                onViewDetails={device =>
-                  Alert.alert('Device Details', JSON.stringify(device))
-                }
+                onViewDetails={handleViewDetails}
                 onRead={readCharacteristic}
                 onWrite={writeCharacteristic}
                 isConnecting={isLoading}
@@ -345,7 +365,7 @@ const BluetoothScanner = ({navigation}) => {
               </Modal>
             </>
           )}
-        </ScrollView>
+        </View>
       </KeyboardAvoidingView>
     </View>
   );
@@ -360,8 +380,7 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   scrollViewContent: {
-    flexGrow: 1,
-    justifyContent: 'center',
+    flex: 1,
   },
   header: {
     flexDirection: 'row',
