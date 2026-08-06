@@ -12,12 +12,15 @@ import {
   ScrollView,
 } from 'react-native';
 import {Buffer} from 'buffer';
+import {SafeAreaView} from 'react-native-safe-area-context';
 import QRSCANNER from './QRSCANNER';
+
 
 const CustomSelect = ({ value, items, isOpen, setIsOpen, onSelect, placeholder }) => {
   const selectedItem = items.find(item => item.value === value);
   return (
-    <View style={{ width: '80%', alignSelf: 'center', marginBottom: 8 }}>
+    <View style={{ width: '100%', alignSelf: 'stretch', marginBottom: 8 }}>
+
       <TouchableOpacity
         style={styles.dropdown}
         onPress={() => setIsOpen(!isOpen)}>
@@ -342,12 +345,23 @@ const DeviceList1 = ({
       {/* Write Characteristic Modal */}
       <Modal
         animationType="slide"
-        transparent={true}
+        transparent={false}
         visible={modalVisible}
         onRequestClose={() => setModalVisible(false)}>
-        <View style={styles.modalView}>
-          <ScrollView contentContainerStyle={{paddingBottom: 40}} nestedScrollEnabled={true}>
-            <Text style={styles.modalText}>Write Characteristic Values</Text>
+        <SafeAreaView style={styles.modalSafeArea}>
+          <View style={styles.modalHeaderContainer}>
+            <Text style={styles.modalTitleText}>Write Configuration</Text>
+            <TouchableOpacity
+              style={styles.modalCloseButton}
+              onPress={() => setModalVisible(false)}>
+              <Text style={styles.modalCloseButtonText}>✕</Text>
+            </TouchableOpacity>
+          </View>
+          <ScrollView
+            contentContainerStyle={styles.modalScrollContent}
+            keyboardShouldPersistTaps="handled"
+            nestedScrollEnabled={true}>
+
 
             {/* URL → 0001, 0002, 0003 */}
             <Text style={styles.fieldHeader}>URL</Text>
@@ -523,8 +537,9 @@ const DeviceList1 = ({
               </Text>
             </TouchableOpacity>
           </ScrollView>
-        </View>
+        </SafeAreaView>
       </Modal>
+
 
       {/* Loading Overlay */}
       <Modal transparent={true} animationType="fade" visible={isLoading}>
@@ -587,68 +602,88 @@ const styles = StyleSheet.create({
     marginTop: 20,
     fontSize: 16,
   },
-  modalView: {
+  modalSafeArea: {
     flex: 1,
-    width: '100%',
-    justifyContent: 'center',
-    alignSelf: 'center',
-    backgroundColor: 'rgba(0,0,0,0.9)',
+    backgroundColor: '#121212',
   },
-  modalText: {
-    color: 'white',
-    marginBottom: 15,
-    marginTop: 20,
+  modalHeaderContainer: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 20,
+    paddingVertical: 14,
+    borderBottomWidth: 1,
+    borderBottomColor: '#262626',
+    backgroundColor: '#181818',
+  },
+  modalTitleText: {
     fontSize: 18,
     fontWeight: 'bold',
-    alignSelf: 'center',
+    color: '#ffffff',
   },
-  fieldHeader: {
+  modalCloseButton: {
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    backgroundColor: '#2a2a2a',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  modalCloseButtonText: {
+    color: '#ffffff',
     fontSize: 16,
     fontWeight: 'bold',
+    lineHeight: 18,
+  },
+  modalScrollContent: {
+    paddingHorizontal: 20,
+    paddingTop: 12,
+    paddingBottom: 60,
+  },
+  fieldHeader: {
+    fontSize: 15,
+    fontWeight: '600',
     marginBottom: 6,
-    marginTop: 12,
-    color: 'white',
-    paddingLeft: 40,
+    marginTop: 14,
+    color: '#e5e5e5',
   },
   input: {
-    borderColor: '#555',
+    borderColor: '#444',
     borderWidth: 1,
     borderRadius: 8,
     marginBottom: 8,
-    width: '80%',
-    paddingHorizontal: 12,
-    paddingVertical: 10,
+    width: '100%',
+    paddingHorizontal: 14,
+    paddingVertical: 12,
     color: '#fff',
-    alignSelf: 'center',
     backgroundColor: '#1a1a1a',
+    fontSize: 15,
   },
   dropdown: {
     marginBottom: 8,
     backgroundColor: '#1a1a1a',
-    borderColor: '#555',
+    borderColor: '#444',
     borderWidth: 1,
     borderRadius: 8,
-    width: '80%',
-    paddingHorizontal: 12,
+    width: '100%',
+    paddingHorizontal: 14,
     paddingVertical: 12,
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    alignSelf: 'center',
   },
   dropdownContainer: {
     backgroundColor: '#1a1a1a',
-    borderColor: '#555',
+    borderColor: '#444',
     borderWidth: 1,
     borderRadius: 8,
-    width: '80%',
-    alignSelf: 'center',
+    width: '100%',
     marginTop: 4,
     overflow: 'hidden',
   },
   dropdownItem: {
     paddingVertical: 12,
-    paddingHorizontal: 12,
+    paddingHorizontal: 14,
     borderBottomWidth: 0.5,
     borderBottomColor: '#333',
   },
@@ -666,18 +701,18 @@ const styles = StyleSheet.create({
   },
   sendButton: {
     backgroundColor: '#007AFF',
-    padding: 12,
-    width: '80%',
-    alignSelf: 'center',
+    padding: 14,
+    width: '100%',
     borderRadius: 8,
-    marginTop: 20,
-    marginBottom: 10,
+    marginTop: 24,
+    marginBottom: 20,
     alignItems: 'center',
   },
   closeButton: {
     backgroundColor: '#007AFF',
     padding: 10,
     borderRadius: 5,
+
     alignItems: 'center',
   },
   modalOverlay: {
