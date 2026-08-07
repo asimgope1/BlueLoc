@@ -373,7 +373,7 @@ const BluetoothScanner = ({ navigation }) => {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#f0f0f0',
+    backgroundColor: '#000865',
   },
   keyboardAvoidingView: {
     flex: 1,
@@ -386,8 +386,8 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     alignItems: 'center',
     paddingHorizontal: 20,
-    paddingVertical: 10,
-    backgroundColor: '#007AFF',
+    paddingVertical: 12,
+    backgroundColor: '#000865',
   },
   headerTitle: {
     fontSize: 24,
@@ -396,13 +396,14 @@ const styles = StyleSheet.create({
   },
   rescanButton: {
     backgroundColor: '#fff',
-    borderRadius: 10,
-    paddingHorizontal: 15,
-    paddingVertical: 5,
+    borderRadius: 16,
+    paddingHorizontal: 16,
+    paddingVertical: 6,
   },
   rescanText: {
-    color: '#007AFF',
+    color: '#000865',
     fontWeight: 'bold',
+    fontSize: 15,
   },
   input: {
     backgroundColor: '#fff',

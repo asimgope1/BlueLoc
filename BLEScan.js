@@ -130,18 +130,18 @@ const BLEScan = ({route, navigation}) => {
 
   const handleDiscoverPeripheral = async peripheral => {
     const name =
-      peripheral.name || peripheral.advertising?.localName || 'Unknown';
-    if (name.includes('p2')) {
-      console.log('🛰️ Matched Device:', JSON.stringify(peripheral, null, 2));
-    }
+      peripheral.name || peripheral.advertising?.localName || '';
+    const isEpsum = name.toUpperCase().startsWith('EPSUM');
 
-    setDevices(prevDevices => {
-      const deviceExists = prevDevices.some(dev => dev.id === peripheral.id);
-      if (!deviceExists) {
-        return [...prevDevices, peripheral];
-      }
-      return prevDevices;
-    });
+    if (isEpsum) {
+      setDevices(prevDevices => {
+        const deviceExists = prevDevices.some(dev => dev.id === peripheral.id);
+        if (!deviceExists) {
+          return [...prevDevices, {...peripheral, resolvedName: name}];
+        }
+        return prevDevices;
+      });
+    }
   };
 
   const handleStopScan = () => {
@@ -761,7 +761,7 @@ const BLEScan = ({route, navigation}) => {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#f0f0f0',
+    backgroundColor: '#000865',
   },
   keyboardAvoidingView: {
     flex: 1,
@@ -775,8 +775,8 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     alignItems: 'center',
     paddingHorizontal: 20,
-    paddingVertical: 10,
-    backgroundColor: '#007AFF',
+    paddingVertical: 12,
+    backgroundColor: '#000865',
   },
   headerTitle: {
     fontSize: 24,
@@ -785,13 +785,14 @@ const styles = StyleSheet.create({
   },
   rescanButton: {
     backgroundColor: '#fff',
-    borderRadius: 10,
-    paddingHorizontal: 15,
-    paddingVertical: 5,
+    borderRadius: 16,
+    paddingHorizontal: 16,
+    paddingVertical: 6,
   },
   rescanText: {
-    color: '#007AFF',
+    color: '#000865',
     fontWeight: 'bold',
+    fontSize: 15,
   },
   input: {
     backgroundColor: '#fff',
