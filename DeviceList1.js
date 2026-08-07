@@ -603,9 +603,6 @@ const styles = StyleSheet.create({
     fontSize: 16,
     alignSelf: 'center',
   },
-    fontSize: 16,
-    alignSelf: 'center',
-  },
   emptyText: {
     color: 'black',
     fontWeight: 'bold',
