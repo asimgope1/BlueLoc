@@ -363,11 +363,11 @@ const DeviceList1 = ({
             nestedScrollEnabled={true}>
 
 
-            {/* URL → 0001, 0002, 0003 */}
-            <Text style={styles.fieldHeader}>URL</Text>
+            {/* 1: Broker ID (URL) → 0001, 0002, 0003 */}
+            <Text style={styles.fieldHeader}>1. Broker ID</Text>
             <TextInput
               style={styles.input}
-              placeholder="Enter Broker URL (e.g. tcp://185.190.143.5)"
+              placeholder="Enter Broker ID / URL (e.g. tcp://185.190.143.5)"
               placeholderTextColor="#aaa"
               value={inputValues.url || ''}
               onChangeText={handleTextInputChange}
@@ -394,8 +394,8 @@ const DeviceList1 = ({
               maxLength={38}
             />
 
-            {/* Topic → 0006 */}
-            <Text style={styles.fieldHeader}>Topic</Text>
+            {/* 6: Topic → 0006 */}
+            <Text style={styles.fieldHeader}>6. Topic</Text>
             <TextInput
               style={styles.input}
               placeholder="Enter Topic (e.g. QGB2pJ0MZa/ack)"
@@ -411,8 +411,8 @@ const DeviceList1 = ({
               maxLength={19}
             />
 
-            {/* ADXL Sleep Time → 0007 */}
-            <Text style={styles.fieldHeader}>ADXL Sleep Time (Min)</Text>
+            {/* 7: ADXL Sleep Time → 0007 */}
+            <Text style={styles.fieldHeader}>7. ADXL Sleep</Text>
             <CustomSelect
               value={adxlSleepValue}
               items={[
@@ -430,8 +430,8 @@ const DeviceList1 = ({
               placeholder="Select ADXL Sleep Time"
             />
 
-            {/* PORT → 0008 */}
-            <Text style={styles.fieldHeader}>Port</Text>
+            {/* 8: PORT → 0008 */}
+            <Text style={styles.fieldHeader}>8. Port</Text>
             <TextInput
               style={styles.input}
               placeholder="Enter Port (e.g. 1885)"
@@ -444,8 +444,8 @@ const DeviceList1 = ({
               maxLength={10}
             />
 
-            {/* Frequency → 0009 */}
-            <Text style={styles.fieldHeader}>Frequency</Text>
+            {/* 9: Frequency → 0009 */}
+            <Text style={styles.fieldHeader}>9. Frequency</Text>
             <CustomSelect
               value={freqValue}
               items={[
@@ -465,11 +465,11 @@ const DeviceList1 = ({
               placeholder="Select Frequency"
             />
 
-            {/* Sleep Iterations → 0010 */}
-            <Text style={styles.fieldHeader}>Sleep Iterations</Text>
+            {/* 10: Deep Sleep → 0010 */}
+            <Text style={styles.fieldHeader}>10. Deep Sleep</Text>
             <TextInput
               style={styles.input}
-              placeholder="Enter number of iterations (e.g. 10, 25, 50, 100)"
+              placeholder="Enter Deep Sleep / iterations (e.g. 50)"
               placeholderTextColor="#aaa"
               keyboardType="numeric"
               value={inputValues['0010'] || ''}
@@ -479,17 +479,17 @@ const DeviceList1 = ({
               maxLength={15}
             />
 
-            {/* Phone Numbers → 0011–0013 */}
+            {/* 11-13: Phone Numbers → 0011–0013 */}
             {[
-              {label: 'Phone Number 1', key: '0011'},
-              {label: 'Phone Number 2', key: '0012'},
-              {label: 'Phone Number 3', key: '0013'},
+              {label: '11. Number 1', key: '0011'},
+              {label: '12. Number 2', key: '0012'},
+              {label: '13. Number 3', key: '0013'},
             ].map(({label, key}) => (
               <View key={key}>
                 <Text style={styles.fieldHeader}>{label}</Text>
                 <TextInput
                   style={styles.input}
-                  placeholder="Enter number with country code (e.g. +91XXXXXXXXXX)"
+                  placeholder="Enter number with country code (+91XXXXXXXXXX)"
                   placeholderTextColor="#aaa"
                   keyboardType="phone-pad"
                   value={inputValues[key] || ''}
@@ -501,29 +501,30 @@ const DeviceList1 = ({
               </View>
             ))}
 
-            {/* Bluetooth GPS (Model 34) → 0015 */}
-            <Text style={styles.fieldHeader}>Bluetooth GPS (Model 34)</Text>
+            {/* 14: Emergency Number → 0014 */}
+            <Text style={styles.fieldHeader}>14. Emergency Number</Text>
             <TextInput
               style={styles.input}
-              placeholder="Enter Bluetooth GPS (e.g. Model 34)"
+              placeholder="Enter Emergency Number (+91XXXXXXXXXX)"
               placeholderTextColor="#aaa"
-              value={inputValues['0015'] || 'Model 34'}
-              onChangeText={text =>
-                setInputValues(prev => ({...prev, '0015': text}))
-              }
-              maxLength={20}
-            />
-
-            {/* Speed Limit → 0014 */}
-            <Text style={styles.fieldHeader}>Speed Limit</Text>
-            <TextInput
-              style={styles.input}
-              placeholder="Enter Speed Limit"
-              placeholderTextColor="#aaa"
-              keyboardType="numeric"
+              keyboardType="phone-pad"
               value={inputValues['0014'] || ''}
               onChangeText={text =>
                 setInputValues(prev => ({...prev, '0014': text}))
+              }
+              maxLength={13}
+            />
+
+            {/* 15: Speed → 0015 */}
+            <Text style={styles.fieldHeader}>15. Speed</Text>
+            <TextInput
+              style={styles.input}
+              placeholder="Enter Speed"
+              placeholderTextColor="#aaa"
+              keyboardType="numeric"
+              value={inputValues['0015'] || ''}
+              onChangeText={text =>
+                setInputValues(prev => ({...prev, '0015': text}))
               }
               maxLength={10}
             />
