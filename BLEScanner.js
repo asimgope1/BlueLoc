@@ -233,10 +233,19 @@ const BluetoothScanner = ({ navigation, route }) => {
           await fetchServices(deviceId);
 
           setConnectedDevice(deviceId);
-          showAlert(
-            'Connected',
-            `Successfully connected to device ${deviceId}`,
+          const servicesData = await BleManager.retrieveServices(deviceId);
+          const filteredCharacteristics = servicesData.characteristics.filter(
+            char => char.service !== '1800' && char.service !== '1801',
           );
+
+          navigation.navigate('DeviceConnectedScreen', {
+            device,
+            deviceGroup,
+            flow,
+            showOTA,
+            services: servicesData.services,
+            characteristics: filteredCharacteristics,
+          });
         }
       } catch (error) {
         console.warn('Connection or service retrieval failed:', error);
@@ -253,7 +262,7 @@ const BluetoothScanner = ({ navigation, route }) => {
         setIsLoading(false);
       }
     },
-    [connectedDevice, fetchServices],
+    [connectedDevice, fetchServices, deviceGroup, flow, showOTA, navigation],
   );
 
   const fetchServices = useCallback(async deviceId => {

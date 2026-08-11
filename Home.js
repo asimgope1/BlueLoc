@@ -29,7 +29,7 @@ const Home = () => {
       <TouchableOpacity
         style={styles.button}
         onPress={() =>
-          navigation.navigate('BLEScanner', {
+          navigation.navigate('CategoryOptionsScreen', {
             title: 'TMB101 & TMB102',
             showOTA: false,
           })
@@ -40,7 +40,7 @@ const Home = () => {
       <TouchableOpacity
         style={styles.button}
         onPress={() =>
-          navigation.navigate('BLEScanner', {
+          navigation.navigate('CategoryOptionsScreen', {
             title: 'TMA201 & TMA202',
             showOTA: true,
           })
