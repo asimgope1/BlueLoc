@@ -1,21 +1,21 @@
 import React from 'react';
 import {
-  View,
   Text,
   TouchableOpacity,
   StyleSheet,
   StatusBar,
 } from 'react-native';
+import {SafeAreaView} from 'react-native-safe-area-context';
 import {useNavigation} from '@react-navigation/native';
 
 const Home = () => {
   const navigation = useNavigation();
 
   return (
-    <View style={styles.container}>
-      <StatusBar barStyle="light-content" backgroundColor="#1E90FF" />
+    <SafeAreaView style={styles.container}>
+      <StatusBar barStyle="dark-content" backgroundColor="#ffffff" />
 
-      <Text style={styles.title}>Welcome to the BlueLoc</Text>
+      <Text style={styles.title}>Welcome to BlueLoc</Text>
       <Text style={styles.subtitle}>Choose an action to get started</Text>
 
       <TouchableOpacity
@@ -27,48 +27,60 @@ const Home = () => {
       <TouchableOpacity
         style={[styles.button, styles.otaButton]}
         onPress={() => navigation.navigate('BLEScan')}>
-        <Text style={styles.buttonText}>Start OTA Update</Text>
+        <Text style={styles.otaButtonText}>Start OTA Update</Text>
       </TouchableOpacity>
-    </View>
+    </SafeAreaView>
   );
 };
 
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: 'black',
+    backgroundColor: '#ffffff',
     justifyContent: 'center',
     alignItems: 'center',
     paddingHorizontal: 20,
   },
   title: {
     fontSize: 28,
-    fontWeight: '600',
-    color: '#1E90FF',
-    marginBottom: 10,
+    fontWeight: 'bold',
+    color: '#000865',
+    marginBottom: 8,
   },
   subtitle: {
     fontSize: 16,
-    color: 'white',
-    marginBottom: 30,
+    color: '#555555',
+    marginBottom: 36,
   },
   button: {
-    backgroundColor: '#1E90FF',
-    paddingVertical: 14,
+    backgroundColor: '#000865',
+    paddingVertical: 16,
     paddingHorizontal: 24,
-    borderRadius: 12,
-    width: '80%',
+    borderRadius: 14,
+    width: '85%',
     alignItems: 'center',
-    marginVertical: 10,
-    elevation: 3,
+    marginVertical: 8,
+    elevation: 2,
+    shadowColor: '#000',
+    shadowOffset: {width: 0, height: 2},
+    shadowOpacity: 0.1,
+    shadowRadius: 4,
   },
   otaButton: {
-    backgroundColor: '#28A745',
+    backgroundColor: '#ffffff',
+    borderWidth: 1.5,
+    borderColor: '#000865',
+    elevation: 0,
   },
   buttonText: {
-    color: '#fff',
+    color: '#ffffff',
     fontSize: 16,
-    fontWeight: '500',
+    fontWeight: 'bold',
+  },
+  otaButtonText: {
+    color: '#000865',
+    fontSize: 16,
+    fontWeight: 'bold',
   },
 });
 

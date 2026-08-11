@@ -19,9 +19,11 @@ import {
 } from 'react-native';
 import DeviceList1 from './DeviceList1';
 import RadarAnimation from './RadarAnimation';
+import CustomAlertModal from './CustomAlertModal';
 import BleManager from 'react-native-ble-manager';
 import { Buffer } from 'buffer';
 import { useDispatch, useSelector } from 'react-redux';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import {
   connectDevice,
   disconnectDevice,
@@ -41,16 +43,30 @@ const BluetoothScanner = ({ navigation }) => {
   const [isLoading, setIsLoading] = useState(false);
   const [inputValue, setInputValue] = useState(''); // Input value for writing
   const [selectedCharacteristic, setSelectedCharacteristic] = useState(null); // Selected characteristic for writing
+  const [alertConfig, setAlertConfig] = useState({
+    visible: false,
+    title: '',
+    message: '',
+    buttons: [{ text: 'OK' }],
+  });
+
+  const showAlert = (title, message, buttons = [{ text: 'OK' }]) => {
+    setAlertConfig({ visible: true, title, message, buttons });
+  };
+
+  const hideAlert = () => {
+    setAlertConfig(prev => ({ ...prev, visible: false }));
+  };
 
   const { width: WIDTH } = Dimensions.get('window');
 
   const handleViewDetails = useCallback(device => {
-    Alert.alert('Device Details', JSON.stringify(device));
+    showAlert('Device Details', JSON.stringify(device));
   }, []);
 
   useEffect(() => {
     const backAction = () => {
-      Alert.alert('Exit Writing', 'Are you sure you want to exit?', [
+      showAlert('Exit Writing', 'Are you sure you want to exit?', [
         {
           text: 'Cancel',
           onPress: () => null,
@@ -78,7 +94,7 @@ const BluetoothScanner = ({ navigation }) => {
         await BleManager.enableBluetooth();
         console.log('Bluetooth is enabled');
       } catch (error) {
-        Alert.alert(
+        showAlert(
           'Bluetooth Required',
           'Please enable Bluetooth to use this app.',
         );
@@ -123,7 +139,7 @@ const BluetoothScanner = ({ navigation }) => {
           permission => permission !== PermissionsAndroid.RESULTS.GRANTED,
         )
       ) {
-        // Alert.alert(
+        // showAlert(
         //   'Permission Required',
         //   'Please grant all permissions to use Bluetooth features.',
         // );
@@ -153,7 +169,7 @@ const BluetoothScanner = ({ navigation }) => {
   };
 
   const handleDisconnectedPeripheral = data => {
-    Alert.alert('Disconnected', `Disconnected from device ${data.peripheral}`);
+    showAlert('Disconnected', `Disconnected from device ${data.peripheral}`);
     resetConnection();
   };
 
@@ -211,7 +227,7 @@ const BluetoothScanner = ({ navigation }) => {
           await fetchServices(deviceId);
 
           setConnectedDevice(deviceId);
-          Alert.alert(
+          showAlert(
             'Connected',
             `Successfully connected to device ${deviceId}`,
           );
@@ -225,7 +241,7 @@ const BluetoothScanner = ({ navigation }) => {
             console.warn('⚠️ Cache refresh failed:', refreshErr.message);
           }
         }
-        Alert.alert('Error', 'Failed to connect to device.');
+        showAlert('Error', 'Failed to connect to device.');
         resetConnection();
       } finally {
         setIsLoading(false);
@@ -262,7 +278,7 @@ const BluetoothScanner = ({ navigation }) => {
       return decodedValue;
     } catch (error) {
       console.error('Failed to read characteristic:', error);
-      Alert.alert('Error', 'Failed to read characteristic.');
+      showAlert('Error', 'Failed to read characteristic.');
     }
   };
 
@@ -273,7 +289,7 @@ const BluetoothScanner = ({ navigation }) => {
       console.log('connectedDevice:', connectedDevice);
       console.log('inputValue:', inputValue);
       if (!selectedCharacteristic || !inputValue || !connectedDevice) {
-        Alert.alert(
+        showAlert(
           'Error',
           'No characteristic selected or value not provided.',
         );
@@ -313,8 +329,8 @@ const BluetoothScanner = ({ navigation }) => {
   };
 
   return (
-    <View style={styles.container}>
-      <StatusBar barStyle="light-content" backgroundColor="#007AFF" />
+    <SafeAreaView style={styles.container} edges={['top', 'left', 'right']}>
+      <StatusBar barStyle="dark-content" backgroundColor="#ffffff" />
       <KeyboardAvoidingView
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
         style={styles.keyboardAvoidingView}>
@@ -324,7 +340,7 @@ const BluetoothScanner = ({ navigation }) => {
           ) : (
             <>
               <View style={styles.header}>
-                <Text style={styles.headerTitle}>Bluelocate</Text>
+                <Text style={styles.headerTitle}>BlueLocate</Text>
                 {!isSearching && (
                   <TouchableOpacity
                     onPress={scanAndConnect}
@@ -340,6 +356,7 @@ const BluetoothScanner = ({ navigation }) => {
                 onViewDetails={handleViewDetails}
                 onRead={readCharacteristic}
                 onWrite={writeCharacteristic}
+                onUploadCode={device => navigation.navigate('BLEScan', { connectedDevice: device.id })}
                 isConnecting={isLoading}
                 connectedDevice={connectedDevice}
                 services={services}
@@ -347,33 +364,34 @@ const BluetoothScanner = ({ navigation }) => {
                 setSelectedCharacteristic={setSelectedCharacteristic}
               />
 
-              <TextInput
-                style={styles.input}
-                placeholder="Enter value to write"
-                value={inputValue}
-                onChangeText={setInputValue}
-              />
-
               <Modal
                 transparent={true}
                 animationType="fade"
                 visible={isLoading}>
                 <View style={styles.modalOverlay}>
-                  <ActivityIndicator size="large" color="#007AFF" />
+                  <ActivityIndicator size="large" color="#000865" />
                 </View>
               </Modal>
             </>
           )}
         </View>
       </KeyboardAvoidingView>
-    </View>
+
+      <CustomAlertModal
+        visible={alertConfig.visible}
+        title={alertConfig.title}
+        message={alertConfig.message}
+        buttons={alertConfig.buttons}
+        onClose={hideAlert}
+      />
+    </SafeAreaView>
   );
 };
 
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#000865',
+    backgroundColor: '#ffffff',
   },
   keyboardAvoidingView: {
     flex: 1,
@@ -386,31 +404,35 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     alignItems: 'center',
     paddingHorizontal: 20,
-    paddingVertical: 12,
-    backgroundColor: '#000865',
+    paddingTop: 12,
+    paddingBottom: 12,
+    backgroundColor: '#ffffff',
   },
   headerTitle: {
-    fontSize: 24,
+    fontSize: 28,
     fontWeight: 'bold',
-    color: '#fff',
+    color: '#000865',
   },
   rescanButton: {
-    backgroundColor: '#fff',
-    borderRadius: 16,
-    paddingHorizontal: 16,
-    paddingVertical: 6,
+    backgroundColor: '#000865',
+    borderRadius: 20,
+    paddingHorizontal: 22,
+    paddingVertical: 8,
   },
   rescanText: {
-    color: '#000865',
+    color: '#ffffff',
     fontWeight: 'bold',
-    fontSize: 15,
+    fontSize: 16,
   },
   input: {
     backgroundColor: '#fff',
+    borderColor: '#000865',
+    borderWidth: 1,
     borderRadius: 8,
     margin: 10,
     padding: 15,
     fontSize: 16,
+    color: '#000865',
   },
   modalOverlay: {
     flex: 1,

@@ -1,4 +1,4 @@
-import React, {useState, useEffect} from 'react';
+import React, {useState, useEffect, useRef} from 'react';
 import {
   View,
   Text,
@@ -13,6 +13,7 @@ import {
 import {Buffer} from 'buffer';
 import DropDownPicker from 'react-native-dropdown-picker';
 import QRSCANNER from './QRSCANNER';
+import CustomAlertModal from './CustomAlertModal';
 
 const DeviceList = ({
   devices,
@@ -24,6 +25,7 @@ const DeviceList = ({
   connectedDevice,
   services,
   characteristics,
+  otaStatus = 'ready',
 }) => {
   const [modalVisible, setModalVisible] = useState(false);
   const [inputValues, setInputValues] = useState({});
@@ -33,6 +35,20 @@ const DeviceList = ({
   const [isConnected, setIsConnected] = useState(true); // Track connection status
   const [QRCodeScanner, setQRCodeScanner] = useState(false);
   const [scannedCode, setScannedCode] = useState(null);
+  const [alertConfig, setAlertConfig] = useState({
+    visible: false,
+    title: '',
+    message: '',
+    buttons: [{ text: 'OK' }],
+  });
+
+  const showAlert = (title, message, buttons = [{ text: 'OK' }]) => {
+    setAlertConfig({ visible: true, title, message, buttons });
+  };
+
+  const hideAlert = () => {
+    setAlertConfig(prev => ({ ...prev, visible: false }));
+  };
 
   const handleScan = scannedData => {
     console.log('Scanned Data:', scannedData); // Log the scanned data to check its type
@@ -44,7 +60,7 @@ const DeviceList = ({
         console.log('Parsed Scanned Data:', scannedData);
       } catch (e) {
         console.error('Failed to parse scanned data:', e);
-        Alert.alert('Error', 'Invalid QR code data.');
+        showAlert('Error', 'Invalid QR code data.');
         return;
       }
     }
@@ -92,7 +108,7 @@ const DeviceList = ({
       // setModalVisible(false);
     } else {
       console.error('Invalid QR code data:', scannedData);
-      Alert.alert('Error', 'Invalid QR code data.');
+      showAlert('Error', 'Invalid QR code data.');
     }
   };
 
@@ -104,10 +120,18 @@ const DeviceList = ({
 
   const handleDisconnect = () => {
     setIsConnected(false);
-    Alert.alert('Disconnected', 'The device has been disconnected.');
+    showAlert('Disconnected', 'The device has been disconnected.');
   };
 
+  const isInitialMount = useRef(true);
   useEffect(() => {
+    if (isInitialMount.current) {
+      isInitialMount.current = false;
+      if (connectedDevice) {
+        setIsConnected(true);
+      }
+      return;
+    }
     if (connectedDevice) {
       setIsConnected(true);
     } else {
@@ -116,6 +140,8 @@ const DeviceList = ({
   }, [connectedDevice]);
 
   const renderItem = ({item}) => {
+    const isConnectedDevice = (connectedDevice?.id || connectedDevice) === item.id;
+
     return (
       <View style={styles.deviceCard}>
         <Text style={styles.deviceText}>ID: {item.id}</Text>
@@ -124,41 +150,60 @@ const DeviceList = ({
           Name: {item.name || item.advertising?.localName || 'Unknown'}
         </Text>
 
+        {isConnectedDevice && (
+          <View style={styles.statusContainer}>
+            {otaStatus === 'uploading' ? (
+              <View style={styles.statusBadgeUploading}>
+                <ActivityIndicator size="small" color="#000865" style={{marginRight: 6}} />
+                <Text style={styles.statusTextUploading}>⟳ UPLOADING FIRMWARE...</Text>
+              </View>
+            ) : otaStatus === 'restarting' ? (
+              <View style={styles.statusBadgeRestarting}>
+                <Text style={styles.statusDotGreen}>✓</Text>
+                <Text style={styles.statusTextGreen}>DEVICE RESTARTING...</Text>
+              </View>
+            ) : (
+              <View style={styles.statusBadgeReady}>
+                <Text style={styles.statusDotGreen}>✓</Text>
+                <Text style={styles.statusTextGreen}>CONNECTED & READY TO CONFIGURE</Text>
+              </View>
+            )}
+            <Text style={styles.statusSubtext}>
+              {otaStatus === 'uploading'
+                ? 'Flashing firmware to device'
+                : otaStatus === 'restarting'
+                ? 'Device is rebooting to apply new code'
+                : 'Device connected for OTA firmware update'}
+            </Text>
+          </View>
+        )}
+
         <View style={styles.buttonContainer}>
           <TouchableOpacity
             style={styles.connectButton}
             onPress={() => onConnect(item)}
             accessibilityLabel={`Connect to ${
-              item.advertising.localName || 'Unknown'
+              item.advertising?.localName || 'Unknown'
             }`}>
-            {isConnecting && connectedDevice === item.id ? (
-              <ActivityIndicator size="small" color="#fff" />
+            {isConnecting && isConnectedDevice ? (
+              <ActivityIndicator size="small" color="#000865" />
             ) : (
               <Text style={styles.buttonText}>
-                {connectedDevice === item.id ? 'Disconnect' : 'Connect'}
+                {isConnectedDevice ? 'Disconnect' : 'Connect'}
               </Text>
             )}
           </TouchableOpacity>
-
-          {/* <TouchableOpacity
-            style={styles.detailsButton}
-            onPress={() => onViewDetails(item)}
-            accessibilityLabel={`View details for ${
-              item.advertising.localName || 'Unknown'
-            }`}>
-            <Text style={styles.buttonText}>View Details</Text>
-          </TouchableOpacity> */}
         </View>
 
-        {connectedDevice === item.id && (
+        {isConnectedDevice && (
           <View style={styles.buttonContainer}>
             <TouchableOpacity
               style={styles.writeButton}
               onPress={() => onWrite()}
-              accessibilityLabel={`Write characteristic for ${
-                item.advertising.localName || 'Unknown'
+              accessibilityLabel={`Upload code to ${
+                item.advertising?.localName || 'Unknown'
               }`}>
-              <Text style={styles.buttonText}>Upload</Text>
+              <Text style={styles.buttonText}>☁ Upload Code</Text>
             </TouchableOpacity>
           </View>
         )}
@@ -437,6 +482,14 @@ const DeviceList = ({
           </View>
         )}
       </Modal>
+
+      <CustomAlertModal
+        visible={alertConfig.visible}
+        title={alertConfig.title}
+        message={alertConfig.message}
+        buttons={alertConfig.buttons}
+        onClose={hideAlert}
+      />
     </>
   );
 };
@@ -447,34 +500,31 @@ const styles = StyleSheet.create({
   },
   deviceCard: {
     backgroundColor: '#ffffff',
-    borderRadius: 12,
-    padding: 16,
-    marginVertical: 8,
-    marginHorizontal: 12,
-    elevation: 4,
-    shadowColor: '#000',
-    shadowOffset: {width: 0, height: 2},
-    shadowOpacity: 0.15,
-    shadowRadius: 4,
+    borderColor: '#000865',
+    borderWidth: 1.5,
+    borderRadius: 16,
+    padding: 20,
+    marginVertical: 10,
+    marginHorizontal: 16,
   },
   deviceText: {
-    color: '#000000',
+    color: '#000865',
     fontWeight: 'bold',
     fontSize: 16,
-    marginBottom: 4,
+    marginBottom: 6,
   },
   buttonContainer: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    marginTop: 12,
+    marginTop: 10,
   },
   connectButton: {
-    backgroundColor: '#000865',
+    backgroundColor: '#ffffff',
+    borderColor: '#000865',
+    borderWidth: 1.5,
     paddingVertical: 12,
     paddingHorizontal: 16,
-    borderRadius: 8,
-    flex: 1,
+    borderRadius: 10,
     alignItems: 'center',
+    width: '100%',
   },
   detailsButton: {
     backgroundColor: '#5856D6',
@@ -493,16 +543,17 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   writeButton: {
-    backgroundColor: '#000865',
+    backgroundColor: '#ffffff',
+    borderColor: '#000865',
+    borderWidth: 1.5,
     paddingVertical: 12,
     paddingHorizontal: 16,
-    borderRadius: 8,
-    flex: 1,
-    marginLeft: 5,
+    borderRadius: 10,
     alignItems: 'center',
+    width: '100%',
   },
   buttonText: {
-    color: '#ffffff',
+    color: '#000865',
     fontWeight: 'bold',
     fontSize: 16,
     alignSelf: 'center',
@@ -539,7 +590,7 @@ const styles = StyleSheet.create({
     alignSelf: 'center',
   },
   closeButton: {
-    backgroundColor: '#007AFF',
+    backgroundColor: '#000865',
     padding: 10,
     borderRadius: 5,
     alignItems: 'center',
@@ -556,7 +607,7 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   sendButton: {
-    backgroundColor: '#007AFF',
+    backgroundColor: '#000865',
     padding: 10,
     borderRadius: 5,
     marginTop: 15,
@@ -573,22 +624,15 @@ const styles = StyleSheet.create({
     marginBottom: 15,
   },
   qrCodeButton: {
-    backgroundColor: '#007AFF',
+    backgroundColor: '#000865',
     padding: 10,
     borderRadius: 5,
-    marginBottom: 15,
     marginTop: 15,
     alignItems: 'center',
     justifyContent: 'center',
     width: '80%',
     alignSelf: 'center',
     marginBottom: 15,
-  },
-  buttonText: {
-    color: '#ffffff',
-    fontWeight: 'bold',
-    fontSize: 16,
-    alignSelf: 'center',
   },
   header: {
     fontSize: 18,
@@ -597,6 +641,67 @@ const styles = StyleSheet.create({
     color: 'white',
     justifyContent: 'center',
     paddingLeft: 40,
+  },
+  statusContainer: {
+    marginTop: 8,
+    marginBottom: 6,
+  },
+  statusBadgeReady: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#E8F5E9',
+    borderColor: '#81C784',
+    borderWidth: 1,
+    borderRadius: 8,
+    paddingVertical: 6,
+    paddingHorizontal: 10,
+    alignSelf: 'flex-start',
+  },
+  statusBadgeUploading: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#EBF3FF',
+    borderColor: '#000865',
+    borderWidth: 1,
+    borderRadius: 8,
+    paddingVertical: 6,
+    paddingHorizontal: 10,
+    alignSelf: 'flex-start',
+  },
+  statusBadgeRestarting: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#E8F5E9',
+    borderColor: '#4CAF50',
+    borderWidth: 1,
+    borderRadius: 8,
+    paddingVertical: 6,
+    paddingHorizontal: 10,
+    alignSelf: 'flex-start',
+  },
+  statusDotGreen: {
+    color: '#2E7D32',
+    fontSize: 13,
+    fontWeight: 'bold',
+    marginRight: 6,
+  },
+  statusTextGreen: {
+    color: '#2E7D32',
+    fontSize: 12,
+    fontWeight: 'bold',
+    letterSpacing: 0.5,
+  },
+  statusTextUploading: {
+    color: '#000865',
+    fontSize: 12,
+    fontWeight: 'bold',
+    letterSpacing: 0.5,
+  },
+  statusSubtext: {
+    fontSize: 12,
+    color: '#2E7D32',
+    marginTop: 4,
+    fontWeight: '500',
   },
 });
 

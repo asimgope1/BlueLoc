@@ -1,4 +1,4 @@
-import React, {useState, useEffect, useCallback} from 'react';
+import React, {useState, useEffect, useCallback, useRef} from 'react';
 import {
   View,
   Text,
@@ -14,6 +14,7 @@ import {
 import {Buffer} from 'buffer';
 import {SafeAreaView} from 'react-native-safe-area-context';
 import QRSCANNER from './QRSCANNER';
+import CustomAlertModal from './CustomAlertModal';
 
 
 const CustomSelect = ({ value, items, isOpen, setIsOpen, onSelect, placeholder }) => {
@@ -27,7 +28,7 @@ const CustomSelect = ({ value, items, isOpen, setIsOpen, onSelect, placeholder }
         <Text style={styles.dropdownText}>
           {selectedItem ? selectedItem.label : placeholder}
         </Text>
-        <Text style={{ color: '#aaa', fontSize: 16 }}>{isOpen ? '▴' : '▾'}</Text>
+        <Text style={{ color: '#000865', fontSize: 16 }}>{isOpen ? '▴' : '▾'}</Text>
       </TouchableOpacity>
       {isOpen && (
         <View style={styles.dropdownContainer}>
@@ -64,6 +65,7 @@ const DeviceList1 = ({
   onViewDetails,
   onRead,
   onWrite,
+  onUploadCode,
   isConnecting,
   connectedDevice,
   services,
@@ -82,13 +84,49 @@ const DeviceList1 = ({
 
   const [isConnected, setIsConnected] = useState(true);
   const [isLoading, setIsLoading] = useState(false);
+  const [configStatusMap, setConfigStatusMap] = useState({});
+  const [writeProgress, setWriteProgress] = useState(0);
+  const [currentWriteField, setCurrentWriteField] = useState('');
+  const [writeStats, setWriteStats] = useState({ current: 0, total: 0 });
+
+  const FIELD_NAMES = {
+    '0001': 'Broker ID',
+    '0002': 'Broker ID (Part 2)',
+    '0003': 'Broker ID (Part 3)',
+    '0004': 'APN',
+    '0005': 'APN (Part 2)',
+    '0006': 'Topic',
+    '0007': 'ADXL Sleep Time',
+    '0008': 'Port',
+    '0009': 'Frequency',
+    '0010': 'Deep Sleep',
+    '0011': 'Number 1',
+    '0012': 'Number 2',
+    '0013': 'Number 3',
+    '0014': 'Emergency Number',
+    '0015': 'Speed',
+  };
+  const [alertConfig, setAlertConfig] = useState({
+    visible: false,
+    title: '',
+    message: '',
+    buttons: [{ text: 'OK' }],
+  });
+
+  const showAlert = (title, message, buttons = [{ text: 'OK' }]) => {
+    setAlertConfig({ visible: true, title, message, buttons });
+  };
+
+  const hideAlert = () => {
+    setAlertConfig(prev => ({ ...prev, visible: false }));
+  };
 
   const handleScan = scannedData => {
     if (typeof scannedData === 'string') {
       try {
         scannedData = JSON.parse(scannedData);
       } catch (e) {
-        Alert.alert('Error', 'Invalid QR code data.');
+        showAlert('Error', 'Invalid QR code data.');
         return;
       }
     }
@@ -116,7 +154,7 @@ const DeviceList1 = ({
       setAdxlDropdownOpen(false);
       setFreqDropdownOpen(false);
     } else {
-      Alert.alert('Error', 'Invalid QR code data.');
+      showAlert('Error', 'Invalid QR code data.');
     }
   };
 
@@ -129,13 +167,21 @@ const DeviceList1 = ({
   const handleDisconnect = () => {
     setIsLoading(true);
     setIsConnected(false);
-    Alert.alert('Disconnected', 'The device has been disconnected.');
+    showAlert('Disconnected', 'The device has been disconnected.');
     setTimeout(() => {
       setIsLoading(false);
     }, 2000);
   };
 
+  const isInitialMount = useRef(true);
   useEffect(() => {
+    if (isInitialMount.current) {
+      isInitialMount.current = false;
+      if (connectedDevice) {
+        setIsConnected(true);
+      }
+      return;
+    }
     if (connectedDevice) {
       setIsConnected(true);
     } else {
@@ -168,7 +214,17 @@ const DeviceList1 = ({
     setModalVisible(true);
   }, []);
 
+  const getWriteButtonText = status => {
+    if (status === 'configured') return '↻ Update Configuration';
+    if (status === 'failed') return '↻ Retry Write';
+    if (status === 'writing') return '⟳ Writing...';
+    return '✎ Write Configuration';
+  };
+
   const renderItem = useCallback(({item}) => {
+    const isConnectedDevice = connectedDevice === item.id;
+    const configStatus = configStatusMap[item.id] || 'not_configured';
+
     return (
       <View style={styles.deviceCard}>
         <Text style={styles.deviceText}>ID: {item.id}</Text>
@@ -181,6 +237,43 @@ const DeviceList1 = ({
             item.id}
         </Text>
 
+        {isConnectedDevice && (
+          <View style={styles.statusContainer}>
+            {configStatus === 'not_configured' && (
+              <View style={styles.statusBadgeNotConfigured}>
+                <Text style={styles.statusDotAmber}>●</Text>
+                <Text style={styles.statusTextAmber}>NOT CONFIGURED</Text>
+              </View>
+            )}
+
+            {configStatus === 'writing' && (
+              <View style={styles.statusBadgeWriting}>
+                <ActivityIndicator size="small" color="#000865" style={{marginRight: 6}} />
+                <Text style={styles.statusTextWriting}>Writing...</Text>
+              </View>
+            )}
+
+            {configStatus === 'configured' && (
+              <View>
+                <View style={styles.statusBadgeConfigured}>
+                  <Text style={styles.statusCheckGreen}>✓</Text>
+                  <Text style={styles.statusTextGreen}>CONFIGURED</Text>
+                </View>
+                <Text style={styles.helperTextGreen}>
+                  Configuration written successfully
+                </Text>
+              </View>
+            )}
+
+            {configStatus === 'failed' && (
+              <View style={styles.statusBadgeFailed}>
+                <Text style={styles.statusCrossRed}>✕</Text>
+                <Text style={styles.statusTextRed}>WRITE FAILED</Text>
+              </View>
+            )}
+          </View>
+        )}
+
         <View style={styles.buttonContainer}>
           <TouchableOpacity
             style={styles.connectButton}
@@ -189,7 +282,7 @@ const DeviceList1 = ({
               item.resolvedName || item.advertising?.localName || 'Unknown'
             }`}>
             {isConnecting && connectedDevice === item.id ? (
-              <ActivityIndicator size="small" color="#fff" />
+              <ActivityIndicator size="small" color="#000865" />
             ) : (
               <Text style={styles.buttonText}>
                 {connectedDevice === item.id ? 'Disconnect' : 'Connect'}
@@ -198,21 +291,40 @@ const DeviceList1 = ({
           </TouchableOpacity>
         </View>
 
-        {connectedDevice === item.id && (
+        {isConnectedDevice && (
           <View style={styles.buttonContainer}>
             <TouchableOpacity
-              style={styles.writeButton}
+              style={[
+                styles.writeButton,
+                configStatus === 'writing' && styles.disabledButton,
+                configStatus === 'failed' && styles.failedButton,
+              ]}
+              disabled={configStatus === 'writing'}
               onPress={openModal}
               accessibilityLabel={`Write characteristic for ${
                 item.resolvedName || item.advertising?.localName || 'Unknown'
               }`}>
-              <Text style={styles.buttonText}>Write</Text>
+              {configStatus === 'writing' ? (
+                <View style={{flexDirection: 'row', alignItems: 'center', justifyContent: 'center'}}>
+                  <ActivityIndicator size="small" color="#000865" style={{marginRight: 8}} />
+                  <Text style={styles.buttonText}>⟳ Writing...</Text>
+                </View>
+              ) : (
+                <Text
+                  style={
+                    configStatus === 'failed'
+                      ? styles.buttonTextRed
+                      : styles.buttonText
+                  }>
+                  {getWriteButtonText(configStatus)}
+                </Text>
+              )}
             </TouchableOpacity>
           </View>
         )}
       </View>
     );
-  }, [onConnect, isConnecting, connectedDevice, openModal]);
+  }, [onConnect, isConnecting, connectedDevice, openModal, configStatusMap]);
 
   const sendData = async () => {
     setIsLoading(true);
@@ -222,6 +334,11 @@ const DeviceList1 = ({
       setIsLoading(false);
       return;
     }
+
+    setConfigStatusMap(prev => ({
+      ...prev,
+      [connectedDevice]: 'writing',
+    }));
 
     const valuesToSend = {};
 
@@ -259,8 +376,22 @@ const DeviceList1 = ({
 
     console.log('✅ Final Combined URL:', (valuesToSend['0001'] || '') + (valuesToSend['0002'] || '') + (valuesToSend['0003'] || ''));
 
+    const entries = Object.entries(valuesToSend);
+    const totalFields = entries.length;
+    let overallSuccess = totalFields > 0;
+    setWriteStats({ current: 0, total: totalFields });
+    setWriteProgress(0);
+
     try {
-      for (const [characteristicKey, value] of Object.entries(valuesToSend)) {
+      let currentIndex = 0;
+      for (const [characteristicKey, value] of entries) {
+        currentIndex++;
+        const fieldName = FIELD_NAMES[characteristicKey] || `Parameter ${characteristicKey}`;
+        setCurrentWriteField(fieldName);
+        setWriteStats({ current: currentIndex, total: totalFields });
+        const percent = Math.round((currentIndex / totalFields) * 100);
+        setWriteProgress(percent);
+
         const bufferValue = Buffer.from(value ?? '', 'utf-8');
         const characteristic = characteristics.find(
           c => c.characteristic === characteristicKey,
@@ -299,18 +430,33 @@ const DeviceList1 = ({
 
         if (!success) {
           console.error(`❌ Giving up on writing ${characteristicKey} after ${maxRetries} attempts.`);
+          overallSuccess = false;
         }
 
         await delay(1000);
       }
     } catch (err) {
       console.error('❌ General error during write process:', err);
+      overallSuccess = false;
     } finally {
       setIsLoading(false);
       setInputValues({});
       setAdxlSleepValue(4);
       setFreqValue(10000);
       setModalVisible(false);
+      setCurrentWriteField('');
+
+      if (overallSuccess) {
+        setConfigStatusMap(prev => ({
+          ...prev,
+          [connectedDevice]: 'configured',
+        }));
+      } else {
+        setConfigStatusMap(prev => ({
+          ...prev,
+          [connectedDevice]: 'failed',
+        }));
+      }
     }
   };
 
@@ -363,12 +509,12 @@ const DeviceList1 = ({
             nestedScrollEnabled={true}>
 
 
-            {/* 1: Broker ID (URL) → 0001, 0002, 0003 */}
-            <Text style={styles.fieldHeader}>1. Broker ID</Text>
+            {/* Broker ID (URL) → 0001, 0002, 0003 */}
+            <Text style={styles.fieldHeader}>Broker ID</Text>
             <TextInput
               style={styles.input}
               placeholder="Enter Broker ID / URL (e.g. tcp://185.190.143.5)"
-              placeholderTextColor="#aaa"
+              placeholderTextColor="#888"
               value={inputValues.url || ''}
               onChangeText={handleTextInputChange}
               maxLength={57}
@@ -379,7 +525,7 @@ const DeviceList1 = ({
             <TextInput
               style={styles.input}
               placeholder="Enter APN"
-              placeholderTextColor="#aaa"
+              placeholderTextColor="#888"
               value={(inputValues['0004'] || '') + (inputValues['0005'] || '')}
               onChangeText={text => {
                 setInputValues(prev => ({
@@ -388,31 +534,31 @@ const DeviceList1 = ({
                   '0005': text.length > 19 ? text.slice(19, 38) : '',
                 }));
                 if (text.length > 38) {
-                  Alert.alert('Error', 'APN exceeds maximum length of 38 bytes.');
+                  showAlert('Error', 'APN exceeds maximum length of 38 bytes.');
                 }
               }}
               maxLength={38}
             />
 
-            {/* 6: Topic → 0006 */}
-            <Text style={styles.fieldHeader}>6. Topic</Text>
+            {/* Topic → 0006 */}
+            <Text style={styles.fieldHeader}>Topic</Text>
             <TextInput
               style={styles.input}
               placeholder="Enter Topic (e.g. QGB2pJ0MZa/ack)"
-              placeholderTextColor="#aaa"
+              placeholderTextColor="#888"
               value={inputValues['0006'] || ''}
               onChangeText={text => {
                 if (text.length <= 19) {
                   setInputValues(prev => ({...prev, '0006': text}));
                 } else {
-                  Alert.alert('Error', 'Topic exceeds maximum length of 19 bytes.');
+                  showAlert('Error', 'Topic exceeds maximum length of 19 bytes.');
                 }
               }}
               maxLength={19}
             />
 
-            {/* 7: ADXL Sleep Time → 0007 */}
-            <Text style={styles.fieldHeader}>7. ADXL Sleep</Text>
+            {/* ADXL Sleep Time → 0007 */}
+            <Text style={styles.fieldHeader}>ADXL Sleep</Text>
             <CustomSelect
               value={adxlSleepValue}
               items={[
@@ -430,12 +576,12 @@ const DeviceList1 = ({
               placeholder="Select ADXL Sleep Time"
             />
 
-            {/* 8: PORT → 0008 */}
-            <Text style={styles.fieldHeader}>8. Port</Text>
+            {/* PORT → 0008 */}
+            <Text style={styles.fieldHeader}>Port</Text>
             <TextInput
               style={styles.input}
               placeholder="Enter Port (e.g. 1885)"
-              placeholderTextColor="#aaa"
+              placeholderTextColor="#888"
               keyboardType="numeric"
               value={inputValues['0008'] || ''}
               onChangeText={text =>
@@ -444,8 +590,8 @@ const DeviceList1 = ({
               maxLength={10}
             />
 
-            {/* 9: Frequency → 0009 */}
-            <Text style={styles.fieldHeader}>9. Frequency</Text>
+            {/* Frequency → 0009 */}
+            <Text style={styles.fieldHeader}>Frequency</Text>
             <CustomSelect
               value={freqValue}
               items={[
@@ -465,12 +611,12 @@ const DeviceList1 = ({
               placeholder="Select Frequency"
             />
 
-            {/* 10: Deep Sleep → 0010 */}
-            <Text style={styles.fieldHeader}>10. Deep Sleep</Text>
+            {/* Deep Sleep → 0010 */}
+            <Text style={styles.fieldHeader}>Deep Sleep</Text>
             <TextInput
               style={styles.input}
               placeholder="Enter Deep Sleep / iterations (e.g. 50)"
-              placeholderTextColor="#aaa"
+              placeholderTextColor="#888"
               keyboardType="numeric"
               value={inputValues['0010'] || ''}
               onChangeText={text =>
@@ -479,18 +625,18 @@ const DeviceList1 = ({
               maxLength={15}
             />
 
-            {/* 11-13: Phone Numbers → 0011–0013 */}
+            {/* Phone Numbers → 0011–0013 */}
             {[
-              {label: '11. Number 1', key: '0011'},
-              {label: '12. Number 2', key: '0012'},
-              {label: '13. Number 3', key: '0013'},
+              {label: 'Number 1', key: '0011'},
+              {label: 'Number 2', key: '0012'},
+              {label: 'Number 3', key: '0013'},
             ].map(({label, key}) => (
               <View key={key}>
                 <Text style={styles.fieldHeader}>{label}</Text>
                 <TextInput
                   style={styles.input}
                   placeholder="Enter number with country code (+91XXXXXXXXXX)"
-                  placeholderTextColor="#aaa"
+                  placeholderTextColor="#888"
                   keyboardType="phone-pad"
                   value={inputValues[key] || ''}
                   onChangeText={text =>
@@ -501,12 +647,12 @@ const DeviceList1 = ({
               </View>
             ))}
 
-            {/* 14: Emergency Number → 0014 */}
-            <Text style={styles.fieldHeader}>14. Emergency Number</Text>
+            {/* Emergency Number → 0014 */}
+            <Text style={styles.fieldHeader}>Emergency Number</Text>
             <TextInput
               style={styles.input}
               placeholder="Enter Emergency Number (+91XXXXXXXXXX)"
-              placeholderTextColor="#aaa"
+              placeholderTextColor="#888"
               keyboardType="phone-pad"
               value={inputValues['0014'] || ''}
               onChangeText={text =>
@@ -515,12 +661,12 @@ const DeviceList1 = ({
               maxLength={13}
             />
 
-            {/* 15: Speed → 0015 */}
-            <Text style={styles.fieldHeader}>15. Speed</Text>
+            {/* Speed → 0015 */}
+            <Text style={styles.fieldHeader}>Speed</Text>
             <TextInput
               style={styles.input}
               placeholder="Enter Speed"
-              placeholderTextColor="#aaa"
+              placeholderTextColor="#888"
               keyboardType="numeric"
               value={inputValues['0015'] || ''}
               onChangeText={text =>
@@ -533,7 +679,7 @@ const DeviceList1 = ({
               style={styles.sendButton}
               disabled={isLoading}
               onPress={sendData}>
-              <Text style={styles.buttonText}>
+              <Text style={styles.sendButtonText}>
                 {isLoading ? 'Sending Data...' : 'Send Data'}
               </Text>
             </TouchableOpacity>
@@ -542,12 +688,42 @@ const DeviceList1 = ({
       </Modal>
 
 
-      {/* Loading Overlay */}
+      {/* Write Configuration Progress Preview Modal */}
       <Modal transparent={true} animationType="fade" visible={isLoading}>
-        <View style={styles.modalOverlay}>
-          <ActivityIndicator size="large" color="#007AFF" />
+        <View style={styles.writeProgressOverlay}>
+          <View style={styles.writeProgressCard}>
+            <Text style={styles.writeProgressTitle}>Writing Configuration...</Text>
+            <Text style={styles.writeProgressDevice}>Device: {connectedDevice}</Text>
+
+            <ActivityIndicator size="large" color="#000865" style={{marginVertical: 14}} />
+
+            {currentWriteField ? (
+              <Text style={styles.writeProgressFieldText}>
+                Writing {currentWriteField} ({writeStats.current}/{writeStats.total})
+              </Text>
+            ) : null}
+
+            <View style={styles.progressBarTrack}>
+              <View style={[styles.progressBarFill, {width: `${writeProgress}%`}]} />
+            </View>
+
+            <View style={styles.progressStatsRow}>
+              <Text style={styles.progressStatsText}>
+                {writeStats.current} of {writeStats.total} parameters sent
+              </Text>
+              <Text style={styles.progressPercentText}>{writeProgress}%</Text>
+            </View>
+          </View>
         </View>
       </Modal>
+
+      <CustomAlertModal
+        visible={alertConfig.visible}
+        title={alertConfig.title}
+        message={alertConfig.message}
+        buttons={alertConfig.buttons}
+        onClose={hideAlert}
+      />
     </>
   );
 };
@@ -558,47 +734,162 @@ const styles = StyleSheet.create({
   },
   deviceCard: {
     backgroundColor: '#ffffff',
-    borderRadius: 12,
-    padding: 16,
-    marginVertical: 8,
-    marginHorizontal: 12,
-    elevation: 4,
-    shadowColor: '#000',
-    shadowOffset: {width: 0, height: 2},
-    shadowOpacity: 0.15,
-    shadowRadius: 4,
+    borderColor: '#000865',
+    borderWidth: 1.5,
+    borderRadius: 16,
+    padding: 20,
+    marginVertical: 10,
+    marginHorizontal: 16,
   },
   deviceText: {
-    color: '#000000',
+    color: '#000865',
     fontWeight: 'bold',
     fontSize: 16,
-    marginBottom: 4,
+    marginBottom: 6,
   },
   buttonContainer: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    marginTop: 12,
+    marginTop: 10,
   },
   connectButton: {
-    backgroundColor: '#000865',
+    backgroundColor: '#ffffff',
+    borderColor: '#000865',
+    borderWidth: 1.5,
     paddingVertical: 12,
     paddingHorizontal: 16,
-    borderRadius: 8,
-    flex: 1,
-    marginRight: 5,
+    borderRadius: 10,
     alignItems: 'center',
+    width: '100%',
   },
   writeButton: {
-    backgroundColor: '#000865',
+    backgroundColor: '#ffffff',
+    borderColor: '#000865',
+    borderWidth: 1.5,
     paddingVertical: 12,
     paddingHorizontal: 16,
-    borderRadius: 8,
-    flex: 1,
-    marginLeft: 5,
+    borderRadius: 10,
     alignItems: 'center',
+    width: '100%',
+  },
+  uploadCodeButton: {
+    backgroundColor: '#ffffff',
+    borderColor: '#000865',
+    borderWidth: 1.5,
+    paddingVertical: 12,
+    paddingHorizontal: 16,
+    borderRadius: 10,
+    alignItems: 'center',
+    width: '100%',
   },
   buttonText: {
-    color: '#ffffff',
+    color: '#000865',
+    fontWeight: 'bold',
+    fontSize: 16,
+    alignSelf: 'center',
+  },
+  statusContainer: {
+    marginTop: 6,
+    marginBottom: 4,
+  },
+  statusBadgeNotConfigured: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#FFF3E0',
+    borderColor: '#FFB74D',
+    borderWidth: 1,
+    borderRadius: 8,
+    paddingVertical: 5,
+    paddingHorizontal: 10,
+    alignSelf: 'flex-start',
+  },
+  statusDotAmber: {
+    color: '#E65100',
+    fontSize: 12,
+    marginRight: 6,
+  },
+  statusTextAmber: {
+    color: '#E65100',
+    fontSize: 12,
+    fontWeight: 'bold',
+    letterSpacing: 0.5,
+  },
+  statusBadgeWriting: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#E3F2FD',
+    borderColor: '#90CAF9',
+    borderWidth: 1,
+    borderRadius: 8,
+    paddingVertical: 5,
+    paddingHorizontal: 10,
+    alignSelf: 'flex-start',
+  },
+  statusTextWriting: {
+    color: '#000865',
+    fontSize: 12,
+    fontWeight: 'bold',
+    letterSpacing: 0.5,
+  },
+  statusBadgeConfigured: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#E8F5E9',
+    borderColor: '#A5D6A7',
+    borderWidth: 1,
+    borderRadius: 8,
+    paddingVertical: 5,
+    paddingHorizontal: 10,
+    alignSelf: 'flex-start',
+  },
+  statusCheckGreen: {
+    color: '#2E7D32',
+    fontSize: 13,
+    fontWeight: 'bold',
+    marginRight: 6,
+  },
+  statusTextGreen: {
+    color: '#2E7D32',
+    fontSize: 12,
+    fontWeight: 'bold',
+    letterSpacing: 0.5,
+  },
+  helperTextGreen: {
+    color: '#2E7D32',
+    fontSize: 12,
+    fontWeight: '500',
+    marginTop: 4,
+  },
+  statusBadgeFailed: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#FFEBEE',
+    borderColor: '#EF9A9A',
+    borderWidth: 1,
+    borderRadius: 8,
+    paddingVertical: 5,
+    paddingHorizontal: 10,
+    alignSelf: 'flex-start',
+  },
+  statusCrossRed: {
+    color: '#C62828',
+    fontSize: 13,
+    fontWeight: 'bold',
+    marginRight: 6,
+  },
+  statusTextRed: {
+    color: '#C62828',
+    fontSize: 12,
+    fontWeight: 'bold',
+    letterSpacing: 0.5,
+  },
+  disabledButton: {
+    opacity: 0.7,
+  },
+  failedButton: {
+    borderColor: '#C62828',
+    backgroundColor: '#FFF5F5',
+  },
+  buttonTextRed: {
+    color: '#C62828',
     fontWeight: 'bold',
     fontSize: 16,
     alignSelf: 'center',
@@ -612,36 +903,38 @@ const styles = StyleSheet.create({
   },
   modalSafeArea: {
     flex: 1,
-    backgroundColor: '#121212',
+    backgroundColor: '#ffffff',
   },
   modalHeaderContainer: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
     paddingHorizontal: 20,
-    paddingVertical: 14,
+    paddingVertical: 16,
     borderBottomWidth: 1,
-    borderBottomColor: '#262626',
-    backgroundColor: '#181818',
+    borderBottomColor: '#f0f0f0',
+    backgroundColor: '#ffffff',
   },
   modalTitleText: {
-    fontSize: 18,
+    fontSize: 22,
     fontWeight: 'bold',
-    color: '#ffffff',
+    color: '#000865',
   },
   modalCloseButton: {
     width: 32,
     height: 32,
     borderRadius: 16,
-    backgroundColor: '#2a2a2a',
+    borderWidth: 1.5,
+    borderColor: '#000865',
+    backgroundColor: '#ffffff',
     alignItems: 'center',
     justifyContent: 'center',
   },
   modalCloseButtonText: {
-    color: '#ffffff',
-    fontSize: 16,
+    color: '#000865',
+    fontSize: 14,
     fontWeight: 'bold',
-    lineHeight: 18,
+    lineHeight: 16,
   },
   modalScrollContent: {
     paddingHorizontal: 20,
@@ -649,30 +942,30 @@ const styles = StyleSheet.create({
     paddingBottom: 60,
   },
   fieldHeader: {
-    fontSize: 15,
-    fontWeight: '600',
+    fontSize: 16,
+    fontWeight: 'bold',
     marginBottom: 6,
-    marginTop: 14,
-    color: '#e5e5e5',
+    marginTop: 16,
+    color: '#000865',
   },
   input: {
-    borderColor: '#444',
-    borderWidth: 1,
-    borderRadius: 8,
+    borderColor: '#000865',
+    borderWidth: 1.5,
+    borderRadius: 10,
     marginBottom: 8,
     width: '100%',
     paddingHorizontal: 14,
     paddingVertical: 12,
-    color: '#fff',
-    backgroundColor: '#1a1a1a',
+    color: '#000865',
+    backgroundColor: '#ffffff',
     fontSize: 15,
   },
   dropdown: {
     marginBottom: 8,
-    backgroundColor: '#1a1a1a',
-    borderColor: '#444',
-    borderWidth: 1,
-    borderRadius: 8,
+    backgroundColor: '#ffffff',
+    borderColor: '#000865',
+    borderWidth: 1.5,
+    borderRadius: 10,
     width: '100%',
     paddingHorizontal: 14,
     paddingVertical: 12,
@@ -681,10 +974,10 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   dropdownContainer: {
-    backgroundColor: '#1a1a1a',
-    borderColor: '#444',
-    borderWidth: 1,
-    borderRadius: 8,
+    backgroundColor: '#ffffff',
+    borderColor: '#000865',
+    borderWidth: 1.5,
+    borderRadius: 10,
     width: '100%',
     marginTop: 4,
     overflow: 'hidden',
@@ -693,34 +986,39 @@ const styles = StyleSheet.create({
     paddingVertical: 12,
     paddingHorizontal: 14,
     borderBottomWidth: 0.5,
-    borderBottomColor: '#333',
+    borderBottomColor: '#eee',
   },
   dropdownText: {
-    color: '#ffffff',
+    color: '#000865',
     fontSize: 15,
   },
   dropdownSelectedText: {
-    color: '#4da6ff',
+    color: '#000865',
     fontWeight: 'bold',
     fontSize: 15,
   },
   dropdownSelectedItem: {
-    backgroundColor: '#2a2a2a',
+    backgroundColor: '#f0f4ff',
   },
   sendButton: {
-    backgroundColor: '#007AFF',
-    padding: 14,
+    backgroundColor: '#000865',
+    padding: 16,
     width: '100%',
-    borderRadius: 8,
+    borderRadius: 12,
     marginTop: 24,
     marginBottom: 20,
     alignItems: 'center',
   },
+  sendButtonText: {
+    color: '#ffffff',
+    fontWeight: 'bold',
+    fontSize: 16,
+    alignSelf: 'center',
+  },
   closeButton: {
-    backgroundColor: '#007AFF',
+    backgroundColor: '#000865',
     padding: 10,
     borderRadius: 5,
-
     alignItems: 'center',
   },
   modalOverlay: {
@@ -728,6 +1026,69 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(0, 0, 0, 0.5)',
     justifyContent: 'center',
     alignItems: 'center',
+  },
+  writeProgressOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(0, 0, 0, 0.6)',
+    justifyContent: 'center',
+    alignItems: 'center',
+    paddingHorizontal: 20,
+  },
+  writeProgressCard: {
+    backgroundColor: '#ffffff',
+    borderColor: '#000865',
+    borderWidth: 1.5,
+    borderRadius: 16,
+    padding: 24,
+    width: '100%',
+    alignItems: 'center',
+  },
+  writeProgressTitle: {
+    fontSize: 20,
+    fontWeight: 'bold',
+    color: '#000865',
+    marginBottom: 4,
+  },
+  writeProgressDevice: {
+    fontSize: 14,
+    color: '#555555',
+    fontWeight: '500',
+  },
+  writeProgressFieldText: {
+    fontSize: 14,
+    color: '#000865',
+    fontWeight: 'bold',
+    marginBottom: 10,
+    textAlign: 'center',
+  },
+  progressBarTrack: {
+    width: '100%',
+    height: 10,
+    backgroundColor: '#EBF3FF',
+    borderRadius: 6,
+    overflow: 'hidden',
+    marginTop: 4,
+  },
+  progressBarFill: {
+    height: '100%',
+    backgroundColor: '#000865',
+    borderRadius: 6,
+  },
+  progressStatsRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    width: '100%',
+    marginTop: 10,
+  },
+  progressStatsText: {
+    fontSize: 13,
+    color: '#555555',
+    fontWeight: '600',
+  },
+  progressPercentText: {
+    fontSize: 14,
+    color: '#000865',
+    fontWeight: 'bold',
   },
 });
 

@@ -83,7 +83,7 @@ const RadarAnimation = () => {
           width: 100,
           height: 100,
           borderRadius: 100,
-          backgroundColor: '#007AFF', // Radar circle background color
+          backgroundColor: '#000865', // Radar circle background color
         }}>
         <Animated.View style={[styles.radar, {transform: [{scale: scale1}]}]} />
         {/* Second radar circle */}
@@ -126,13 +126,14 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     height: '100%', // Ensure it takes the full height
     width: '100%', // Ensure it takes the full width
+    backgroundColor: '#fff',
   },
   radar: {
     width: 100,
     height: 100,
     borderRadius: 50,
     borderWidth: 4,
-    borderColor: '#007AFF',
+    borderColor: '#000865',
     position: 'absolute',
     top: 0,
     left: 0,
