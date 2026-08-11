@@ -292,52 +292,7 @@ const DeviceList1 = ({
           </TouchableOpacity>
         </View>
 
-        {isConnectedDevice && (
-          <>
-            <View style={styles.buttonContainer}>
-              <TouchableOpacity
-                style={[
-                  styles.writeButton,
-                  configStatus === 'writing' && styles.disabledButton,
-                  configStatus === 'failed' && styles.failedButton,
-                ]}
-                disabled={configStatus === 'writing'}
-                onPress={openModal}
-                accessibilityLabel={`Write characteristic for ${
-                  item.resolvedName || item.advertising?.localName || 'Unknown'
-                }`}>
-                {configStatus === 'writing' ? (
-                  <View style={{flexDirection: 'row', alignItems: 'center', justifyContent: 'center'}}>
-                    <ActivityIndicator size="small" color="#ffffff" style={{marginRight: 8}} />
-                    <Text style={styles.solidButtonText}>⟳ Writing...</Text>
-                  </View>
-                ) : (
-                  <Text
-                    style={
-                      configStatus === 'failed'
-                        ? styles.buttonTextRed
-                        : styles.solidButtonText
-                    }>
-                    {getWriteButtonText(configStatus)}
-                  </Text>
-                )}
-              </TouchableOpacity>
-            </View>
 
-            {showOTA && (
-              <View style={styles.buttonContainer}>
-                <TouchableOpacity
-                  style={styles.otaButton}
-                  onPress={() => onUploadCode && onUploadCode(item)}
-                  accessibilityLabel={`Start OTA Update for ${
-                    item.resolvedName || item.advertising?.localName || 'Unknown'
-                  }`}>
-                  <Text style={styles.solidButtonText}>Start OTA Update</Text>
-                </TouchableOpacity>
-              </View>
-            )}
-          </>
-        )}
       </View>
     );
   }, [onConnect, isConnecting, connectedDevice, openModal, configStatusMap]);
@@ -413,10 +368,12 @@ const DeviceList1 = ({
         setWriteProgress(percent);
 
         const bufferValue = Buffer.from(value ?? '', 'utf-8');
-        const characteristic = characteristics.find(
-          c => c.characteristic === characteristicKey,
-        );
-        const service = services.find(s => s.uuid === characteristic?.service);
+        const characteristic = characteristics.find(c => {
+          const charUuid = (c.characteristic || '').toLowerCase();
+          const key = (characteristicKey || '').toLowerCase();
+          return charUuid === key || charUuid.includes(key);
+        });
+        const service = services.find(s => s.uuid === characteristic?.service) || services[0];
 
         if (!service || !characteristic) {
           console.warn(
