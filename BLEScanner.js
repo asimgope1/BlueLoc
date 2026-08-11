@@ -33,7 +33,10 @@ import {
   stopConnecting,
 } from './bluetoothSlice';
 
-const BluetoothScanner = ({ navigation }) => {
+const BluetoothScanner = ({ navigation, route }) => {
+  const pageTitle = route?.params?.title || 'TMB101 & TMB102';
+  const showOTA = route?.params?.showOTA ?? false;
+
   const [scanning, setScanning] = useState(false);
   const [isSearching, setIsSearching] = useState(true);
   const [devices, setDevices] = useState([]);
@@ -66,18 +69,8 @@ const BluetoothScanner = ({ navigation }) => {
 
   useEffect(() => {
     const backAction = () => {
-      showAlert('Exit Writing', 'Are you sure you want to exit?', [
-        {
-          text: 'Cancel',
-          onPress: () => null,
-          style: 'cancel',
-        },
-        {
-          text: 'Yes',
-          onPress: () => navigation.goBack(),
-        },
-      ]);
-      return true; // prevent default back behavior
+      navigation.goBack();
+      return true;
     };
 
     const backHandler = BackHandler.addEventListener(
@@ -86,7 +79,7 @@ const BluetoothScanner = ({ navigation }) => {
     );
 
     return () => backHandler.remove(); // cleanup
-  }, []);
+  }, [navigation]);
 
   useEffect(() => {
     const enableBluetooth = async () => {
@@ -340,13 +333,23 @@ const BluetoothScanner = ({ navigation }) => {
           ) : (
             <>
               <View style={styles.header}>
-                <Text style={styles.headerTitle}>BlueLocate</Text>
-                {!isSearching && (
+                <TouchableOpacity
+                  onPress={() => navigation.goBack()}
+                  style={styles.backButton}
+                  accessibilityLabel="Go back">
+                  <Text style={styles.backArrow}>←</Text>
+                </TouchableOpacity>
+
+                <Text style={styles.headerTitle}>{pageTitle}</Text>
+
+                {!isSearching ? (
                   <TouchableOpacity
                     onPress={scanAndConnect}
                     style={styles.rescanButton}>
                     <Text style={styles.rescanText}>Rescan</Text>
                   </TouchableOpacity>
+                ) : (
+                  <View style={{width: 60}} />
                 )}
               </View>
 
@@ -362,6 +365,7 @@ const BluetoothScanner = ({ navigation }) => {
                 services={services}
                 characteristics={characteristics}
                 setSelectedCharacteristic={setSelectedCharacteristic}
+                showOTA={showOTA}
               />
 
               <Modal
@@ -403,26 +407,38 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    paddingHorizontal: 20,
-    paddingTop: 12,
-    paddingBottom: 12,
-    backgroundColor: '#ffffff',
+    paddingHorizontal: 16,
+    paddingVertical: 14,
+    backgroundColor: '#000865',
+  },
+  backButton: {
+    paddingRight: 12,
+    paddingVertical: 4,
+  },
+  backArrow: {
+    color: '#ffffff',
+    fontSize: 24,
+    fontWeight: 'bold',
   },
   headerTitle: {
-    fontSize: 28,
+    fontSize: 20,
     fontWeight: 'bold',
-    color: '#000865',
+    color: '#ffffff',
+    textAlign: 'center',
+    flex: 1,
   },
   rescanButton: {
-    backgroundColor: '#000865',
-    borderRadius: 20,
-    paddingHorizontal: 22,
-    paddingVertical: 8,
+    backgroundColor: 'transparent',
+    borderColor: '#ffffff',
+    borderWidth: 1,
+    borderRadius: 18,
+    paddingHorizontal: 14,
+    paddingVertical: 6,
   },
   rescanText: {
     color: '#ffffff',
     fontWeight: 'bold',
-    fontSize: 16,
+    fontSize: 14,
   },
   input: {
     backgroundColor: '#fff',

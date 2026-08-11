@@ -1,9 +1,11 @@
 import React from 'react';
 import {
+  View,
   Text,
   TouchableOpacity,
   StyleSheet,
   StatusBar,
+  Image,
 } from 'react-native';
 import {SafeAreaView} from 'react-native-safe-area-context';
 import {useNavigation} from '@react-navigation/native';
@@ -15,19 +17,35 @@ const Home = () => {
     <SafeAreaView style={styles.container}>
       <StatusBar barStyle="dark-content" backgroundColor="#ffffff" />
 
-      <Text style={styles.title}>Welcome to BlueLoc</Text>
-      <Text style={styles.subtitle}>Choose an action to get started</Text>
+      <View style={styles.iconCircle}>
+        <Image
+          source={require('./assets/Images/bluetooth.png')}
+          style={styles.iconImage}
+        />
+      </View>
+
+      <Text style={styles.title}>Bluetooth Device</Text>
 
       <TouchableOpacity
         style={styles.button}
-        onPress={() => navigation.navigate('BLEScanner')}>
-        <Text style={styles.buttonText}>Write Configuration</Text>
+        onPress={() =>
+          navigation.navigate('BLEScanner', {
+            title: 'TMB101 & TMB102',
+            showOTA: false,
+          })
+        }>
+        <Text style={styles.buttonText}>TMB101 & TMB102</Text>
       </TouchableOpacity>
 
       <TouchableOpacity
-        style={[styles.button, styles.otaButton]}
-        onPress={() => navigation.navigate('BLEScan')}>
-        <Text style={styles.otaButtonText}>Start OTA Update</Text>
+        style={styles.button}
+        onPress={() =>
+          navigation.navigate('BLEScanner', {
+            title: 'TMA201 & TMA202',
+            showOTA: true,
+          })
+        }>
+        <Text style={styles.buttonText}>TMA201 & TMA202</Text>
       </TouchableOpacity>
     </SafeAreaView>
   );
@@ -41,45 +59,45 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     paddingHorizontal: 20,
   },
+  iconCircle: {
+    width: 86,
+    height: 86,
+    borderRadius: 43,
+    backgroundColor: '#000865',
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginBottom: 16,
+  },
+  iconImage: {
+    width: 44,
+    height: 44,
+    tintColor: '#ffffff',
+    resizeMode: 'contain',
+  },
   title: {
-    fontSize: 28,
+    fontSize: 26,
     fontWeight: 'bold',
     color: '#000865',
-    marginBottom: 8,
-  },
-  subtitle: {
-    fontSize: 16,
-    color: '#555555',
-    marginBottom: 36,
+    marginBottom: 44,
+    letterSpacing: 0.5,
   },
   button: {
     backgroundColor: '#000865',
-    paddingVertical: 16,
+    paddingVertical: 18,
     paddingHorizontal: 24,
     borderRadius: 14,
-    width: '85%',
+    width: '90%',
     alignItems: 'center',
-    marginVertical: 8,
-    elevation: 2,
+    marginVertical: 10,
+    elevation: 3,
     shadowColor: '#000',
     shadowOffset: {width: 0, height: 2},
-    shadowOpacity: 0.1,
+    shadowOpacity: 0.15,
     shadowRadius: 4,
-  },
-  otaButton: {
-    backgroundColor: '#ffffff',
-    borderWidth: 1.5,
-    borderColor: '#000865',
-    elevation: 0,
   },
   buttonText: {
     color: '#ffffff',
-    fontSize: 16,
-    fontWeight: 'bold',
-  },
-  otaButtonText: {
-    color: '#000865',
-    fontSize: 16,
+    fontSize: 18,
     fontWeight: 'bold',
   },
 });

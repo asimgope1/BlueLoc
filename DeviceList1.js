@@ -70,6 +70,7 @@ const DeviceList1 = ({
   connectedDevice,
   services,
   characteristics,
+  showOTA = false,
 }) => {
   const [modalVisible, setModalVisible] = useState(false);
   const [inputValues, setInputValues] = useState({});
@@ -292,35 +293,50 @@ const DeviceList1 = ({
         </View>
 
         {isConnectedDevice && (
-          <View style={styles.buttonContainer}>
-            <TouchableOpacity
-              style={[
-                styles.writeButton,
-                configStatus === 'writing' && styles.disabledButton,
-                configStatus === 'failed' && styles.failedButton,
-              ]}
-              disabled={configStatus === 'writing'}
-              onPress={openModal}
-              accessibilityLabel={`Write characteristic for ${
-                item.resolvedName || item.advertising?.localName || 'Unknown'
-              }`}>
-              {configStatus === 'writing' ? (
-                <View style={{flexDirection: 'row', alignItems: 'center', justifyContent: 'center'}}>
-                  <ActivityIndicator size="small" color="#000865" style={{marginRight: 8}} />
-                  <Text style={styles.buttonText}>⟳ Writing...</Text>
-                </View>
-              ) : (
-                <Text
-                  style={
-                    configStatus === 'failed'
-                      ? styles.buttonTextRed
-                      : styles.buttonText
-                  }>
-                  {getWriteButtonText(configStatus)}
-                </Text>
-              )}
-            </TouchableOpacity>
-          </View>
+          <>
+            <View style={styles.buttonContainer}>
+              <TouchableOpacity
+                style={[
+                  styles.writeButton,
+                  configStatus === 'writing' && styles.disabledButton,
+                  configStatus === 'failed' && styles.failedButton,
+                ]}
+                disabled={configStatus === 'writing'}
+                onPress={openModal}
+                accessibilityLabel={`Write characteristic for ${
+                  item.resolvedName || item.advertising?.localName || 'Unknown'
+                }`}>
+                {configStatus === 'writing' ? (
+                  <View style={{flexDirection: 'row', alignItems: 'center', justifyContent: 'center'}}>
+                    <ActivityIndicator size="small" color="#ffffff" style={{marginRight: 8}} />
+                    <Text style={styles.solidButtonText}>⟳ Writing...</Text>
+                  </View>
+                ) : (
+                  <Text
+                    style={
+                      configStatus === 'failed'
+                        ? styles.buttonTextRed
+                        : styles.solidButtonText
+                    }>
+                    {getWriteButtonText(configStatus)}
+                  </Text>
+                )}
+              </TouchableOpacity>
+            </View>
+
+            {showOTA && (
+              <View style={styles.buttonContainer}>
+                <TouchableOpacity
+                  style={styles.otaButton}
+                  onPress={() => onUploadCode && onUploadCode(item)}
+                  accessibilityLabel={`Start OTA Update for ${
+                    item.resolvedName || item.advertising?.localName || 'Unknown'
+                  }`}>
+                  <Text style={styles.solidButtonText}>Start OTA Update</Text>
+                </TouchableOpacity>
+              </View>
+            )}
+          </>
         )}
       </View>
     );
@@ -761,27 +777,29 @@ const styles = StyleSheet.create({
     width: '100%',
   },
   writeButton: {
-    backgroundColor: '#ffffff',
-    borderColor: '#000865',
-    borderWidth: 1.5,
-    paddingVertical: 12,
+    backgroundColor: '#000865',
+    paddingVertical: 14,
     paddingHorizontal: 16,
-    borderRadius: 10,
+    borderRadius: 12,
     alignItems: 'center',
     width: '100%',
   },
-  uploadCodeButton: {
-    backgroundColor: '#ffffff',
-    borderColor: '#000865',
-    borderWidth: 1.5,
-    paddingVertical: 12,
+  otaButton: {
+    backgroundColor: '#000865',
+    paddingVertical: 14,
     paddingHorizontal: 16,
-    borderRadius: 10,
+    borderRadius: 12,
     alignItems: 'center',
     width: '100%',
   },
   buttonText: {
     color: '#000865',
+    fontWeight: 'bold',
+    fontSize: 16,
+    alignSelf: 'center',
+  },
+  solidButtonText: {
+    color: '#ffffff',
     fontWeight: 'bold',
     fontSize: 16,
     alignSelf: 'center',
