@@ -17,6 +17,12 @@ import {
   TextInput,
   BackHandler,
 } from 'react-native';
+import RNFS from 'react-native-fs';
+import DocumentPicker, {
+  DocumentPickerResponse,
+  pick,
+  isCancel,
+} from '@react-native-documents/picker';
 import DeviceList1 from './DeviceList1';
 import RadarAnimation from './RadarAnimation';
 import CustomAlertModal from './CustomAlertModal';
@@ -46,6 +52,13 @@ const BluetoothScanner = ({ navigation, route }) => {
   const [isLoading, setIsLoading] = useState(false);
   const [inputValue, setInputValue] = useState(''); // Input value for writing
   const [selectedCharacteristic, setSelectedCharacteristic] = useState(null); // Selected characteristic for writing
+
+  const [uploading, setUploading] = useState(false);
+  const [uploadProgress, setUploadProgress] = useState(0);
+  const [bytesUploaded, setBytesUploaded] = useState(0);
+  const [selectedFile, setSelectedFile] = useState(null);
+  const [previewModalVisible, setPreviewModalVisible] = useState(false);
+  const [otaStatus, setOtaStatus] = useState('ready');
   const [alertConfig, setAlertConfig] = useState({
     visible: false,
     title: '',
@@ -321,6 +334,229 @@ const BluetoothScanner = ({ navigation, route }) => {
     return Array.from(str).map(char => char.charCodeAt(0));
   };
 
+  const SERVICE_UUID = '0000fe20-cc7a-482a-984a-7f2ed5b3e58f';
+  const UUID_BASE_ADDR = '0000fe22-8e22-4541-9d4c-21edae82ed19';
+  const UUID_CONFIRM = '0000fe23-8e22-4541-9d4c-21edae82ed19';
+  const UUID_RAW_DATA = '0000fe24-8e22-4541-9d4c-21edae82ed19';
+  const CHUNK_SIZE = 240;
+
+  const formatFileSize = bytes => {
+    if (!bytes) return '0 B';
+    if (bytes < 1024) return `${bytes} B`;
+    if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+    return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
+  };
+
+  const buildBaseAddressPayload = (action, address, sectors) => {
+    const buffer = Buffer.alloc(5);
+    buffer.writeUInt8(action, 0);
+    buffer.writeUIntBE(address >> 0, 1, 3);
+    buffer.writeUInt8(sectors, 4);
+    return buffer;
+  };
+
+  const waitForConfirmation = targetDeviceId => {
+    return new Promise((resolve, reject) => {
+      const listener = BleManager.addListener(
+        'BleManagerDidUpdateValueForCharacteristic',
+        ({value, characteristic, peripheral}) => {
+          if (
+            peripheral.toLowerCase() === targetDeviceId.toLowerCase() &&
+            characteristic.toLowerCase() === UUID_CONFIRM.toLowerCase()
+          ) {
+            const [status] = value;
+            resolve(status);
+            listener.remove();
+          }
+        },
+      );
+
+      setTimeout(() => {
+        listener.remove();
+        reject(new Error('Timeout waiting for confirmation indication'));
+      }, 5000);
+    });
+  };
+
+  const loadFirmware = async () => {
+    try {
+      const [res]: DocumentPickerResponse[] = await pick({
+        copyTo: 'documentDirectory',
+        type: ['application/octet-stream'],
+      });
+
+      if (
+        !res.name ||
+        (!res.name.endsWith('.bin') && !res.name.endsWith('.hex'))
+      ) {
+        showAlert(
+          'Invalid file',
+          'Please select a .bin or .hex firmware file.',
+        );
+        return null;
+      }
+
+      let filePath = res.uri;
+      if (!filePath) {
+        showAlert('Error', 'Could not access the selected file.');
+        return null;
+      }
+
+      if (Platform.OS === 'android' && filePath.startsWith('content://')) {
+        const destPath = `${RNFS.DocumentDirectoryPath}/${res.name}`;
+        await RNFS.copyFile(filePath, destPath);
+        filePath = destPath;
+      }
+
+      const exists = await RNFS.exists(filePath);
+      if (!exists) {
+        showAlert('Error', 'File does not exist at the resolved path.');
+        return null;
+      }
+
+      const base64Data = await RNFS.readFile(filePath, 'base64');
+      const buffer = Buffer.from(base64Data, 'base64');
+
+      const fileSize = buffer.length;
+      const sectorSize = 8192;
+      const sectorsNeeded = Math.ceil(fileSize / sectorSize) + 4;
+
+      return {
+        name: res.name,
+        size: fileSize,
+        buffer: buffer,
+        sectors: sectorsNeeded,
+      };
+    } catch (err) {
+      if (isCancel(err)) {
+        console.log('User cancelled document picker');
+      } else {
+        showAlert('Error', 'Failed to load firmware file.');
+      }
+      return null;
+    }
+  };
+
+  const startOTAUpdate = async () => {
+    const deviceId = connectedDevice;
+    const otaChar = characteristics.find(
+      c =>
+        c.characteristic.toLowerCase() === UUID_BASE_ADDR.toLowerCase() &&
+        c.service.toLowerCase() === SERVICE_UUID.toLowerCase(),
+    );
+
+    if (!deviceId || !otaChar) {
+      showAlert('Error', 'No OTA characteristic or device connected.');
+      return;
+    }
+
+    const fileInfo = await loadFirmware();
+    if (!fileInfo) return;
+
+    setSelectedFile(fileInfo);
+    setPreviewModalVisible(true);
+  };
+
+  const executeOTAUpload = async () => {
+    if (!selectedFile || !connectedDevice) return;
+    setPreviewModalVisible(false);
+
+    const deviceId = connectedDevice;
+    const firmwareBuffer = selectedFile.buffer;
+
+    try {
+      console.log('🚀 Starting FUOTA process...');
+
+      const baseAddrPayload = buildBaseAddressPayload(0x02, 0x080000, 0);
+      await BleManager.writeWithoutResponse(
+        deviceId,
+        SERVICE_UUID,
+        UUID_BASE_ADDR,
+        Array.from(baseAddrPayload),
+      );
+      console.log('✅ Sent base address config (START upload)');
+
+      await BleManager.startNotification(deviceId, SERVICE_UUID, UUID_CONFIRM);
+      console.log('🔔 Enabled notifications on CONFIRM characteristic');
+
+      const confirmStatus = await waitForConfirmation(deviceId);
+      console.log('📩 Device confirmation status:', confirmStatus);
+      if (confirmStatus !== 0x02) {
+        showAlert('Error', 'Device not ready for file transfer');
+        return;
+      }
+
+      setUploading(true);
+      setOtaStatus('uploading');
+      setBytesUploaded(0);
+      setUploadProgress(0);
+
+      let offset = 0;
+      while (offset < firmwareBuffer.length) {
+        const chunk = firmwareBuffer.slice(offset, offset + CHUNK_SIZE);
+        const byteArray = Array.from(chunk);
+
+        await BleManager.writeWithoutResponse(
+          deviceId,
+          SERVICE_UUID,
+          UUID_RAW_DATA,
+          byteArray,
+          CHUNK_SIZE,
+        );
+
+        offset += CHUNK_SIZE;
+        const currentBytes = Math.min(offset, firmwareBuffer.length);
+        setBytesUploaded(currentBytes);
+
+        const progressPercent = Math.min(
+          100,
+          Math.floor((currentBytes / firmwareBuffer.length) * 100),
+        );
+        setUploadProgress(progressPercent);
+        await new Promise(resolve => setTimeout(resolve, 50));
+      }
+      setUploading(false);
+
+      const eofPayload = buildBaseAddressPayload(0x06, 0x080000, 0);
+      await BleManager.writeWithoutResponse(
+        deviceId,
+        SERVICE_UUID,
+        UUID_BASE_ADDR,
+        Array.from(eofPayload),
+      );
+
+      const finishPayload = buildBaseAddressPayload(0x07, 0x080000, 0);
+      await BleManager.writeWithoutResponse(
+        deviceId,
+        SERVICE_UUID,
+        UUID_BASE_ADDR,
+        Array.from(finishPayload),
+      );
+
+      setOtaStatus('restarting');
+      showAlert(
+        'Device Restarting',
+        'Firmware configured successfully! Device is restarting. Rescanning for bluetooth devices...',
+      );
+
+      try {
+        await BleManager.disconnect(deviceId);
+      } catch (e) {
+        console.log('Disconnect error during reboot:', e);
+      }
+      setConnectedDevice(null);
+      setOtaStatus('ready');
+      setTimeout(() => {
+        scanAndConnect();
+      }, 1500);
+    } catch (error) {
+      setUploading(false);
+      setOtaStatus('ready');
+      console.error('❌ FUOTA Error:', error);
+      showAlert('OTA Failed', error.message);
+    }
+  };
+
   return (
     <SafeAreaView style={styles.container} edges={['top', 'left', 'right']}>
       <StatusBar barStyle="dark-content" backgroundColor="#ffffff" />
@@ -359,7 +595,7 @@ const BluetoothScanner = ({ navigation, route }) => {
                 onViewDetails={handleViewDetails}
                 onRead={readCharacteristic}
                 onWrite={writeCharacteristic}
-                onUploadCode={device => navigation.navigate('BLEScan', { connectedDevice: device.id })}
+                onUploadCode={startOTAUpdate}
                 isConnecting={isLoading}
                 connectedDevice={connectedDevice}
                 services={services}
@@ -380,6 +616,83 @@ const BluetoothScanner = ({ navigation, route }) => {
           )}
         </View>
       </KeyboardAvoidingView>
+
+      {/* OTA Firmware File Selection Preview Modal */}
+      <Modal visible={previewModalVisible} transparent animationType="slide">
+        <View style={styles.previewOverlay}>
+          <View style={styles.previewContainer}>
+            <View style={styles.previewHeader}>
+              <Text style={styles.previewTitle}>OTA Firmware Preview</Text>
+              <TouchableOpacity
+                onPress={() => setPreviewModalVisible(false)}
+                style={styles.closePreviewButton}>
+                <Text style={styles.closePreviewText}>✕</Text>
+              </TouchableOpacity>
+            </View>
+
+            <View style={styles.previewBody}>
+              <View style={styles.previewRow}>
+                <Text style={styles.previewLabel}>Target Device:</Text>
+                <Text style={styles.previewValue}>{connectedDevice || '-'}</Text>
+              </View>
+
+              <View style={styles.previewRow}>
+                <Text style={styles.previewLabel}>Firmware File:</Text>
+                <Text style={styles.previewValue}>{selectedFile?.name || '-'}</Text>
+              </View>
+
+              <View style={styles.previewRow}>
+                <Text style={styles.previewLabel}>File Size:</Text>
+                <Text style={styles.previewValue}>
+                  {formatFileSize(selectedFile?.size)} ({selectedFile?.size?.toLocaleString()} B)
+                </Text>
+              </View>
+
+              <View style={styles.previewRow}>
+                <Text style={styles.previewLabel}>Sectors Required:</Text>
+                <Text style={styles.previewValue}>{selectedFile?.sectors} Sectors (8KB/sec)</Text>
+              </View>
+            </View>
+
+            <View style={styles.previewActions}>
+              <TouchableOpacity
+                style={styles.cancelPreviewButton}
+                onPress={() => setPreviewModalVisible(false)}>
+                <Text style={styles.cancelPreviewText}>Cancel</Text>
+              </TouchableOpacity>
+
+              <TouchableOpacity
+                style={styles.confirmUploadButton}
+                onPress={executeOTAUpload}>
+                <Text style={styles.confirmUploadText}>Start Upload</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        </View>
+      </Modal>
+
+      {/* Live Upload Progress Preview Modal */}
+      <Modal visible={uploading} transparent animationType="fade">
+        <View style={styles.previewOverlay}>
+          <View style={styles.uploadingContainer}>
+            <Text style={styles.uploadingTitle}>Uploading Firmware...</Text>
+            <Text style={styles.uploadingFileName}>{selectedFile?.name || 'Firmware File'}</Text>
+
+            <ActivityIndicator size="large" color="#000865" style={{marginVertical: 16}} />
+
+            <View style={styles.progressBarTrack}>
+              <View style={[styles.progressBarFill, {width: `${uploadProgress}%`}]} />
+            </View>
+
+            <View style={styles.progressStatsRow}>
+              <Text style={styles.progressStatsText}>
+                {formatFileSize(bytesUploaded)} / {formatFileSize(selectedFile?.size)}
+              </Text>
+              <Text style={styles.progressPercentText}>{uploadProgress}%</Text>
+            </View>
+          </View>
+        </View>
+      </Modal>
 
       <CustomAlertModal
         visible={alertConfig.visible}
@@ -455,6 +768,148 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(0, 0, 0, 0.5)',
     justifyContent: 'center',
     alignItems: 'center',
+  },
+  previewOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(0, 0, 0, 0.6)',
+    justifyContent: 'center',
+    alignItems: 'center',
+    paddingHorizontal: 20,
+  },
+  previewContainer: {
+    backgroundColor: '#ffffff',
+    borderRadius: 16,
+    padding: 22,
+    width: '100%',
+    borderColor: '#000865',
+    borderWidth: 1.5,
+  },
+  previewHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    borderBottomWidth: 1,
+    borderBottomColor: '#f0f0f0',
+    paddingBottom: 12,
+    marginBottom: 16,
+  },
+  previewTitle: {
+    fontSize: 20,
+    fontWeight: 'bold',
+    color: '#000865',
+  },
+  closePreviewButton: {
+    width: 28,
+    height: 28,
+    borderRadius: 14,
+    borderWidth: 1.5,
+    borderColor: '#000865',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  closePreviewText: {
+    color: '#000865',
+    fontSize: 13,
+    fontWeight: 'bold',
+    lineHeight: 15,
+  },
+  previewBody: {
+    marginBottom: 20,
+  },
+  previewRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    marginVertical: 6,
+  },
+  previewLabel: {
+    fontSize: 14,
+    color: '#555555',
+    fontWeight: '600',
+  },
+  previewValue: {
+    fontSize: 14,
+    color: '#000865',
+    fontWeight: 'bold',
+  },
+  previewActions: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+  },
+  cancelPreviewButton: {
+    flex: 1,
+    borderWidth: 1.5,
+    borderColor: '#000865',
+    borderRadius: 10,
+    paddingVertical: 12,
+    alignItems: 'center',
+    marginRight: 8,
+  },
+  cancelPreviewText: {
+    color: '#000865',
+    fontWeight: 'bold',
+    fontSize: 15,
+  },
+  confirmUploadButton: {
+    flex: 1,
+    backgroundColor: '#000865',
+    borderRadius: 10,
+    paddingVertical: 12,
+    alignItems: 'center',
+    marginLeft: 8,
+  },
+  confirmUploadText: {
+    color: '#ffffff',
+    fontWeight: 'bold',
+    fontSize: 15,
+  },
+  uploadingContainer: {
+    backgroundColor: '#ffffff',
+    borderRadius: 16,
+    padding: 24,
+    width: '100%',
+    alignItems: 'center',
+    borderColor: '#000865',
+    borderWidth: 1.5,
+  },
+  uploadingTitle: {
+    fontSize: 20,
+    fontWeight: 'bold',
+    color: '#000865',
+    marginBottom: 4,
+  },
+  uploadingFileName: {
+    fontSize: 14,
+    color: '#555555',
+    fontWeight: '500',
+  },
+  progressBarTrack: {
+    width: '100%',
+    height: 10,
+    backgroundColor: '#EBF3FF',
+    borderRadius: 6,
+    overflow: 'hidden',
+    marginTop: 8,
+  },
+  progressBarFill: {
+    height: '100%',
+    backgroundColor: '#000865',
+    borderRadius: 6,
+  },
+  progressStatsRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    width: '100%',
+    marginTop: 10,
+  },
+  progressStatsText: {
+    fontSize: 13,
+    color: '#555555',
+    fontWeight: '600',
+  },
+  progressPercentText: {
+    fontSize: 14,
+    color: '#000865',
+    fontWeight: 'bold',
   },
 });
 

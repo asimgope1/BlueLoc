@@ -373,8 +373,12 @@ const DeviceList1 = ({
       if (apnInput.length > 19) valuesToSend['0005'] = apnInput.slice(19, 38);
     }
 
-    // --- Single-key fields: Topic, ADXL Sleep, Port, Frequency, Sleep Iterations, Speed Limit, Bluetooth GPS
-    ['0006', '0007', '0008', '0009', '0010', '0014', '0015'].forEach(key => {
+    // --- Single-key fields: Topic, ADXL Sleep, Port, Frequency, Sleep Iterations, Speed Limit (0014 Emergency Number only for TMA)
+    const singleKeys = showOTA
+      ? ['0006', '0007', '0008', '0009', '0010', '0014', '0015']
+      : ['0006', '0007', '0008', '0009', '0010', '0015'];
+
+    singleKeys.forEach(key => {
       const val = inputValues[key];
       if (val !== undefined && val !== null && val.toString().trim() !== '') {
         valuesToSend[key] = val.toString();
@@ -663,19 +667,23 @@ const DeviceList1 = ({
               </View>
             ))}
 
-            {/* Emergency Number → 0014 */}
-            <Text style={styles.fieldHeader}>Emergency Number</Text>
-            <TextInput
-              style={styles.input}
-              placeholder="Enter Emergency Number (+91XXXXXXXXXX)"
-              placeholderTextColor="#888"
-              keyboardType="phone-pad"
-              value={inputValues['0014'] || ''}
-              onChangeText={text =>
-                setInputValues(prev => ({...prev, '0014': text}))
-              }
-              maxLength={13}
-            />
+            {/* Emergency Number → 0014 (Only for TMA201 & TMA202) */}
+            {showOTA && (
+              <>
+                <Text style={styles.fieldHeader}>Emergency Number</Text>
+                <TextInput
+                  style={styles.input}
+                  placeholder="Enter Emergency Number (+91XXXXXXXXXX)"
+                  placeholderTextColor="#888"
+                  keyboardType="phone-pad"
+                  value={inputValues['0014'] || ''}
+                  onChangeText={text =>
+                    setInputValues(prev => ({...prev, '0014': text}))
+                  }
+                  maxLength={13}
+                />
+              </>
+            )}
 
             {/* Speed → 0015 */}
             <Text style={styles.fieldHeader}>Speed</Text>
