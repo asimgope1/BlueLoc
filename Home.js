@@ -1,5 +1,6 @@
 import React from 'react';
 import {
+  View,
   Text,
   TouchableOpacity,
   StyleSheet,
@@ -8,27 +9,62 @@ import {
 import {SafeAreaView} from 'react-native-safe-area-context';
 import {useNavigation} from '@react-navigation/native';
 
+import Svg, {Path} from 'react-native-svg';
+
+const BluetoothSvgIcon = ({size = 52, color = '#ffffff'}) => (
+  <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
+    <Path
+      d="M6.5 6.5L16.5 16.5L11.5 21.5V2.5L16.5 7.5L6.5 17.5"
+      stroke={color}
+      strokeWidth="2.2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    />
+  </Svg>
+);
+
 const Home = () => {
   const navigation = useNavigation();
 
   return (
     <SafeAreaView style={styles.container}>
-      <StatusBar barStyle="dark-content" backgroundColor="#ffffff" />
+      <StatusBar barStyle="light-content" backgroundColor="#000865" />
 
-      <Text style={styles.title}>Welcome to BlueLoc</Text>
-      <Text style={styles.subtitle}>Choose an action to get started</Text>
+      {/* Header Bar */}
+      <View style={styles.header}>
+        <Text style={styles.headerTitle}>Bluetooth Device</Text>
+      </View>
 
-      <TouchableOpacity
-        style={styles.button}
-        onPress={() => navigation.navigate('BLEScanner')}>
-        <Text style={styles.buttonText}>Write Configuration</Text>
-      </TouchableOpacity>
+      <View style={styles.content}>
+        {/* Bluetooth Icon */}
+        <View style={styles.iconCircle}>
+          <BluetoothSvgIcon size={52} color="#ffffff" />
+        </View>
 
-      <TouchableOpacity
-        style={[styles.button, styles.otaButton]}
-        onPress={() => navigation.navigate('BLEScan')}>
-        <Text style={styles.otaButtonText}>Start OTA Update</Text>
-      </TouchableOpacity>
+        <TouchableOpacity
+          style={styles.categoryButton}
+          onPress={() =>
+            navigation.navigate('CategoryOptionsScreen', {
+              title: 'TMB101 & TMB102',
+              deviceGroup: 'TMB',
+              showOTA: false,
+            })
+          }>
+          <Text style={styles.buttonText}>TMB101 & TMB102</Text>
+        </TouchableOpacity>
+
+        <TouchableOpacity
+          style={styles.categoryButton}
+          onPress={() =>
+            navigation.navigate('CategoryOptionsScreen', {
+              title: 'TMA201 & TMA202',
+              deviceGroup: 'TMA',
+              showOTA: true,
+            })
+          }>
+          <Text style={styles.buttonText}>TMA201 & TMA202</Text>
+        </TouchableOpacity>
+      </View>
     </SafeAreaView>
   );
 };
@@ -37,49 +73,54 @@ const styles = StyleSheet.create({
   container: {
     flex: 1,
     backgroundColor: '#ffffff',
+  },
+  header: {
+    backgroundColor: '#000865',
+    paddingVertical: 18,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  headerTitle: {
+    fontSize: 20,
+    fontWeight: 'bold',
+    color: '#ffffff',
+  },
+  content: {
+    flex: 1,
     justifyContent: 'center',
     alignItems: 'center',
-    paddingHorizontal: 20,
+    paddingHorizontal: 24,
   },
-  title: {
-    fontSize: 28,
+  iconCircle: {
+    width: 100,
+    height: 100,
+    borderRadius: 50,
+    backgroundColor: '#000865',
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginBottom: 48,
+  },
+  bluetoothIcon: {
+    color: '#ffffff',
+    fontSize: 48,
     fontWeight: 'bold',
-    color: '#000865',
-    marginBottom: 8,
   },
-  subtitle: {
-    fontSize: 16,
-    color: '#555555',
-    marginBottom: 36,
-  },
-  button: {
+  categoryButton: {
     backgroundColor: '#000865',
     paddingVertical: 16,
-    paddingHorizontal: 24,
-    borderRadius: 14,
-    width: '85%',
+    borderRadius: 12,
+    width: '90%',
     alignItems: 'center',
-    marginVertical: 8,
-    elevation: 2,
+    marginVertical: 10,
+    elevation: 3,
     shadowColor: '#000',
     shadowOffset: {width: 0, height: 2},
-    shadowOpacity: 0.1,
+    shadowOpacity: 0.15,
     shadowRadius: 4,
-  },
-  otaButton: {
-    backgroundColor: '#ffffff',
-    borderWidth: 1.5,
-    borderColor: '#000865',
-    elevation: 0,
   },
   buttonText: {
     color: '#ffffff',
-    fontSize: 16,
-    fontWeight: 'bold',
-  },
-  otaButtonText: {
-    color: '#000865',
-    fontSize: 16,
+    fontSize: 18,
     fontWeight: 'bold',
   },
 });
