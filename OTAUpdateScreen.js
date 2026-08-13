@@ -23,8 +23,7 @@ import CustomAlertModal from './CustomAlertModal';
 
 const SERVICE_UUID = '0000fe20-cc7a-482a-984a-7f2ed5b3e58f';
 const UUID_BASE_ADDR = '0000fe22-8e22-4541-9d4c-21edae82ed19';
-const UUID_CONFIRM = '0000fe23-8e22-4541-9d4c-21edae82ed19';
-const UUID_RAW_DATA = '0000fe24-8e22-4541-9d4c-21edae82ed19';
+const UUID_RAW_DATA = '0000fe23-8e22-4541-9d4c-21edae82ed19';
 const CHUNK_SIZE = 240;
 
 const OTAUpdateScreen = () => {
@@ -162,15 +161,7 @@ const OTAUpdateScreen = () => {
         UUID_BASE_ADDR,
         Array.from(baseAddrPayload),
       );
-
-      await BleManager.startNotification(deviceId, SERVICE_UUID, UUID_CONFIRM);
-
-      const confirmStatus = await waitForConfirmation(deviceId);
-      if (confirmStatus !== 0x02) {
-        setUploading(false);
-        showAlert('Error', 'Device not ready for file transfer');
-        return;
-      }
+      await new Promise(resolve => setTimeout(resolve, 200));
 
       let offset = 0;
       while (offset < firmwareBuffer.length) {

@@ -41,6 +41,8 @@ import {
 
 const BluetoothScanner = ({ navigation, route }) => {
   const pageTitle = route?.params?.title || 'TMB101 & TMB102';
+  const deviceGroup = route?.params?.deviceGroup || 'TMB';
+  const flow = route?.params?.flow || 'write';
   const showOTA = route?.params?.showOTA ?? false;
 
   const [scanning, setScanning] = useState(false);
@@ -94,22 +96,112 @@ const BluetoothScanner = ({ navigation, route }) => {
     return () => backHandler.remove(); // cleanup
   }, [navigation]);
 
-  useEffect(() => {
-    const enableBluetooth = async () => {
+  const requestPermissions = async () => {
+    if (Platform.OS === 'android') {
       try {
-        await BleManager.enableBluetooth();
-        console.log('Bluetooth is enabled');
-      } catch (error) {
-        showAlert(
-          'Bluetooth Required',
-          'Please enable Bluetooth to use this app.',
-        );
+        if (Platform.Version >= 31) {
+          const granted = await PermissionsAndroid.requestMultiple([
+            PermissionsAndroid.PERMISSIONS.BLUETOOTH_SCAN,
+            PermissionsAndroid.PERMISSIONS.BLUETOOTH_CONNECT,
+            PermissionsAndroid.PERMISSIONS.ACCESS_FINE_LOCATION,
+          ]);
+          const scanGranted =
+            granted[PermissionsAndroid.PERMISSIONS.BLUETOOTH_SCAN] ===
+            PermissionsAndroid.RESULTS.GRANTED;
+          const connectGranted =
+            granted[PermissionsAndroid.PERMISSIONS.BLUETOOTH_CONNECT] ===
+            PermissionsAndroid.RESULTS.GRANTED;
+          return scanGranted && connectGranted;
+        } else {
+          const granted = await PermissionsAndroid.request(
+            PermissionsAndroid.PERMISSIONS.ACCESS_FINE_LOCATION,
+          );
+          return granted === PermissionsAndroid.RESULTS.GRANTED;
+        }
+      } catch (err) {
+        console.warn('Permission request error:', err);
+        return false;
+      }
+    }
+    return true;
+  };
+
+  const scanAndConnect = useCallback(async () => {
+    try {
+      console.log('Starting scan (10 seconds)');
+      setIsSearching(true);
+      setScanning(true);
+      setDevices([]);
+      await BleManager.scan([], 10, true);
+    } catch (error) {
+      console.warn('Error during scan:', error);
+      setScanning(false);
+      setIsSearching(false);
+    }
+  }, []);
+
+  const handleDiscoverPeripheral = useCallback(peripheral => {
+    const name =
+      peripheral.name || peripheral.advertising?.localName || '';
+    const isEpsum = name.toUpperCase().startsWith('EPSUM');
+
+    if (isEpsum) {
+      setDevices(prevDevices => {
+        if (!prevDevices.find(d => d.id === peripheral.id)) {
+          return [...prevDevices, { ...peripheral, resolvedName: name }];
+        }
+        return prevDevices;
+      });
+    }
+  }, []);
+
+  const handleStopScan = useCallback(() => {
+    console.log('Scan stopped');
+    setScanning(false);
+    setIsSearching(false);
+  }, []);
+
+  const resetConnection = useCallback(() => {
+    setConnectedDevice(null);
+    setServices([]);
+    setCharacteristics([]);
+  }, []);
+
+  const handleDisconnectedPeripheral = useCallback(data => {
+    showAlert('Disconnected', `Disconnected from device ${data.peripheral}`);
+    resetConnection();
+  }, [resetConnection]);
+
+  useEffect(() => {
+    let isMounted = true;
+
+    const initBLE = async () => {
+      try {
+        await BleManager.start({ showAlert: false });
+        const hasPermissions = await requestPermissions();
+        if (!hasPermissions) {
+          if (isMounted) {
+            showAlert(
+              'Permission Required',
+              'Please grant Bluetooth permissions to scan for devices.',
+            );
+          }
+          return;
+        }
+        try {
+          await BleManager.enableBluetooth();
+        } catch (e) {
+          console.warn('Bluetooth enable check failed:', e);
+        }
+        if (isMounted) {
+          scanAndConnect();
+        }
+      } catch (err) {
+        console.warn('BLE Init error:', err);
       }
     };
 
-    BleManager.start({ showAlert: false });
-    requestPermissions();
-    enableBluetooth(); // Prompt to enable Bluetooth
+    initBLE();
 
     const bleManagerEmitter = new NativeEventEmitter(NativeModules.BleManager);
 
@@ -127,80 +219,19 @@ const BluetoothScanner = ({ navigation, route }) => {
     );
 
     return () => {
+      isMounted = false;
       discoverListener.remove();
       stopListener.remove();
       disconnectListener.remove();
     };
   }, []);
 
-  const requestPermissions = async () => {
-    if (Platform.OS === 'android') {
-      const granted = await PermissionsAndroid.requestMultiple([
-        PermissionsAndroid.PERMISSIONS.ACCESS_FINE_LOCATION,
-        PermissionsAndroid.PERMISSIONS.BLUETOOTH_SCAN,
-        PermissionsAndroid.PERMISSIONS.BLUETOOTH_CONNECT,
-      ]);
-      if (
-        Object.values(granted).some(
-          permission => permission !== PermissionsAndroid.RESULTS.GRANTED,
-        )
-      ) {
-        // showAlert(
-        //   'Permission Required',
-        //   'Please grant all permissions to use Bluetooth features.',
-        // );
-      }
-    }
-  };
-
-  const handleDiscoverPeripheral = peripheral => {
-    const name =
-      peripheral.name || peripheral.advertising?.localName || '';
-    const isEpsum = name.toUpperCase().startsWith('EPSUM');
-
-    if (isEpsum) {
-      setDevices(prevDevices => {
-        if (!prevDevices.find(d => d.id === peripheral.id)) {
-          return [...prevDevices, { ...peripheral, resolvedName: name }];
-        }
-        return prevDevices;
-      });
-    }
-  };
-
-  const handleStopScan = () => {
-    console.log('Scan stopped');
-    setScanning(false);
-    setIsSearching(false);
-  };
-
-  const handleDisconnectedPeripheral = data => {
-    showAlert('Disconnected', `Disconnected from device ${data.peripheral}`);
-    resetConnection();
-  };
-
-  const resetConnection = () => {
-    setConnectedDevice(null);
-    setServices([]);
-    setCharacteristics([]);
-  };
-
-  const scanAndConnect = useCallback(() => {
-    console.log('Starting scan');
-    setIsSearching(true);
-    setScanning(true);
-    setDevices([]);
-    BleManager.scan([], 15, true).catch(error =>
-      console.warn('Error during scan:', error),
-    );
-  }, []);
-
-  useEffect(() => {
-    scanAndConnect();
-  }, [scanAndConnect]);
-
   const connectToDevice = useCallback(
     async device => {
+      if (!device || !device.id) {
+        showAlert('Error', 'Invalid device selection.');
+        return;
+      }
       const deviceId = device.id;
       setIsLoading(true);
       try {
