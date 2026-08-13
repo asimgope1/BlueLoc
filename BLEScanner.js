@@ -119,18 +119,18 @@ const BluetoothScanner = ({navigation, route}) => {
   };
 
   const handleDiscoverPeripheral = peripheral => {
-    const displayName =
-      peripheral.name ||
-      peripheral.advertising?.localName ||
-      `Device (${peripheral.id})`;
+    const rawName =
+      peripheral.name || peripheral.advertising?.localName || '';
 
-    setDevices(prevDevices => {
-      const exists = prevDevices.some(dev => dev.id === peripheral.id);
-      if (!exists) {
-        return [...prevDevices, {...peripheral, name: displayName}];
-      }
-      return prevDevices;
-    });
+    if (rawName.toUpperCase().startsWith('EPSUM')) {
+      setDevices(prevDevices => {
+        const exists = prevDevices.some(dev => dev.id === peripheral.id);
+        if (!exists) {
+          return [...prevDevices, {...peripheral, name: rawName, resolvedName: rawName}];
+        }
+        return prevDevices;
+      });
+    }
   };
 
   const handleStopScan = () => {
