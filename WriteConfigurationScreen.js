@@ -185,20 +185,41 @@ const WriteConfigurationScreen = () => {
       const {serviceUuid, fullCharUuid} = resolveCharacteristic(charUuidKey);
       const byteArray = textStringToAsciiArray(rawVal);
       let written = false;
+      let attempts = 0;
+      const maxRetries = 3;
 
       console.log(`Writing ${charUuidKey} -> Device: ${connectedDevice}, Service: ${serviceUuid}, Char: ${fullCharUuid}, Val: ${rawVal}`);
 
-      try {
-        await BleManager.writeWithoutResponse(
-          connectedDevice,
-          serviceUuid,
-          fullCharUuid,
-          byteArray,
-          512,
-        );
-        written = true;
-      } catch (err) {
-        console.warn(`Write failed for ${charUuidKey} (${fullCharUuid}):`, err);
+      while (!written && attempts < maxRetries) {
+        attempts++;
+        try {
+          await BleManager.write(
+            connectedDevice,
+            serviceUuid,
+            fullCharUuid,
+            byteArray,
+            512,
+          );
+          written = true;
+          console.log(`✅ Wrote ${charUuidKey} on attempt ${attempts}`);
+        } catch (err1) {
+          try {
+            await BleManager.writeWithoutResponse(
+              connectedDevice,
+              serviceUuid,
+              fullCharUuid,
+              byteArray,
+              512,
+            );
+            written = true;
+            console.log(`✅ Wrote ${charUuidKey} (without response) on attempt ${attempts}`);
+          } catch (err2) {
+            console.warn(`❌ Write attempt ${attempts} failed for ${charUuidKey}:`, err2);
+            if (attempts < maxRetries) {
+              await new Promise(r => setTimeout(r, 1000));
+            }
+          }
+        }
       }
 
       completed++;
@@ -210,7 +231,7 @@ const WriteConfigurationScreen = () => {
 
       setWriteStats({current: completed, total: totalFields});
       setWriteProgress(Math.floor((completed / totalFields) * 100));
-      await new Promise(r => setTimeout(r, 100));
+      await new Promise(r => setTimeout(r, 150));
     }
 
     setIsWriting(false);
