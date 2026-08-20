@@ -114,7 +114,7 @@ const WriteConfigurationScreen = () => {
 
     if (characteristics && characteristics.length > 0) {
       const match = characteristics.find(c => {
-        const cUuid = (c.characteristic || '').toLowerCase().padStart(4, '0');
+        const cUuid = (c.characteristic || '').toLowerCase();
         return (
           cUuid === targetPadded ||
           cUuid.endsWith(targetPadded) ||
@@ -130,9 +130,13 @@ const WriteConfigurationScreen = () => {
       }
     }
 
+    // Fallback: look for 1997 or first non-standard GATT service
     const customService =
       services.find(
-        s => s.uuid && s.uuid.toLowerCase() !== '1800' && s.uuid.toLowerCase() !== '1801',
+        s => {
+          const u = (s.uuid || '').toLowerCase();
+          return u !== '1800' && u !== '1801' && u !== 'fe20';
+        }
       )?.uuid || '1997';
 
     return {
@@ -160,10 +164,10 @@ const WriteConfigurationScreen = () => {
     }
 
     // APN (0004–0005)
-    const apnInput = (inputValues['0004'] || '') + (inputValues['0005'] || '');
-    if (apnInput.trim().length > 0) {
-      valuesToSend['0004'] = apnInput.slice(0, 19);
-      if (apnInput.length > 19) valuesToSend['0005'] = apnInput.slice(19, 38);
+    const apnToUse = inputValues['0004'] || '';
+    if (apnToUse.trim().length > 0) {
+      valuesToSend['0004'] = apnToUse.slice(0, 19);
+      if (apnToUse.length > 19) valuesToSend['0005'] = apnToUse.slice(19, 38);
     }
 
     // Single-key fields
@@ -204,60 +208,73 @@ const WriteConfigurationScreen = () => {
     setWriteStats({current: 0, total: totalFields});
     setWriteProgress(0);
 
-    for (const [charUuidKey, rawVal] of entries) {
-      const {serviceUuid, fullCharUuid} = resolveCharacteristic(charUuidKey);
-      const byteArray = textStringToAsciiArray(rawVal);
-      let written = false;
-      let attempts = 0;
-      const maxRetries = 3;
-
-      console.log(`Writing ${charUuidKey} -> Device: ${connectedDevice}, Service: ${serviceUuid}, Char: ${fullCharUuid}, Val: ${rawVal}`);
-
-      while (!written && attempts < maxRetries) {
-        attempts++;
+    try {
+      // Negotiate MTU on Android if needed
+      if (Platform.OS === 'android') {
         try {
-          await BleManager.write(
-            connectedDevice,
-            serviceUuid,
-            fullCharUuid,
-            byteArray,
-            512,
-          );
-          written = true;
-          console.log(`✅ Wrote ${charUuidKey} on attempt ${attempts}`);
-        } catch (err1) {
+          await BleManager.requestMTU(connectedDevice, 247);
+        } catch (mtuErr) {
+          console.warn('MTU request warning:', mtuErr);
+        }
+      }
+
+      for (const [charUuidKey, rawVal] of entries) {
+        const {serviceUuid, fullCharUuid} = resolveCharacteristic(charUuidKey);
+        const byteArray = textStringToAsciiArray(rawVal);
+        let written = false;
+        let attempts = 0;
+        const maxRetries = 3;
+
+        console.log(`Writing ${charUuidKey} -> Device: ${connectedDevice}, Service: ${serviceUuid}, Char: ${fullCharUuid}, Val: ${rawVal}`);
+
+        while (!written && attempts < maxRetries) {
+          attempts++;
           try {
-            await BleManager.writeWithoutResponse(
+            await BleManager.write(
               connectedDevice,
               serviceUuid,
               fullCharUuid,
               byteArray,
-              512,
+              byteArray.length || 20,
             );
             written = true;
-            console.log(`✅ Wrote ${charUuidKey} (without response) on attempt ${attempts}`);
-          } catch (err2) {
-            console.warn(`❌ Write attempt ${attempts} failed for ${charUuidKey}:`, err2);
-            if (attempts < maxRetries) {
-              await new Promise(r => setTimeout(r, 1000));
+            console.log(`✅ Wrote ${charUuidKey} on attempt ${attempts}`);
+          } catch (err1) {
+            try {
+              await BleManager.writeWithoutResponse(
+                connectedDevice,
+                serviceUuid,
+                fullCharUuid,
+                byteArray,
+                byteArray.length || 20,
+              );
+              written = true;
+              console.log(`✅ Wrote ${charUuidKey} (without response) on attempt ${attempts}`);
+            } catch (err2) {
+              console.warn(`❌ Write attempt ${attempts} failed for ${charUuidKey}:`, err2);
+              if (attempts < maxRetries) {
+                await new Promise(r => setTimeout(r, 600));
+              }
             }
           }
         }
-      }
 
-      completed++;
-      if (written) {
-        successCount++;
-      } else {
-        failedCount++;
-      }
+        completed++;
+        if (written) {
+          successCount++;
+        } else {
+          failedCount++;
+        }
 
-      setWriteStats({current: completed, total: totalFields});
-      setWriteProgress(Math.floor((completed / totalFields) * 100));
-      await new Promise(r => setTimeout(r, 150));
+        setWriteStats({current: completed, total: totalFields});
+        setWriteProgress(Math.floor((completed / totalFields) * 100));
+        await new Promise(r => setTimeout(r, 300));
+      }
+    } catch (generalErr) {
+      console.error('General write error:', generalErr);
+    } finally {
+      setIsWriting(false);
     }
-
-    setIsWriting(false);
 
     if (successCount === 0) {
       showAlert(
