@@ -175,15 +175,30 @@ const OTAUpdateScreen = () => {
     }
 
     const firmwareBuffer = selectedFile.buffer;
-    const sectors = selectedFile.sectors || Math.ceil(firmwareBuffer.length / 8192) + 4;
 
     try {
       setUploading(true);
       setBytesUploaded(0);
       setUploadProgress(0);
 
-      console.log('🚀 Step 1: Sending Base Address start payload to 0xFE22...');
-      const baseAddrPayload = buildBaseAddressPayload(0x02, 0x080000, sectors);
+      // Request MTU to allow 240 byte chunks cleanly
+      if (Platform.OS === 'android') {
+        try {
+          await BleManager.requestMTU(deviceId, 247);
+        } catch (mtuErr) {
+          console.warn('MTU request failed:', mtuErr);
+        }
+      }
+
+      console.log('🔔 Step 1: Subscribing to CONFIRM characteristic (0xFE23)...');
+      try {
+        await BleManager.startNotification(deviceId, SERVICE_UUID, UUID_CONFIRM);
+      } catch (notifErr) {
+        console.warn('⚠️ Could not start confirm notification:', notifErr);
+      }
+
+      console.log('🚀 Step 2: Sending Base Address start payload (0x02, 0x080000, 0) to 0xFE22...');
+      const baseAddrPayload = buildBaseAddressPayload(0x02, 0x080000, 0);
       await BleManager.writeWithoutResponse(
         deviceId,
         SERVICE_UUID,
@@ -191,23 +206,16 @@ const OTAUpdateScreen = () => {
         Array.from(baseAddrPayload),
       );
 
-      console.log('🔔 Step 2: Enabling notifications on CONFIRM characteristic (0xFE23)...');
-      try {
-        await BleManager.startNotification(deviceId, SERVICE_UUID, UUID_CONFIRM);
-      } catch (notifErr) {
-        console.warn('⚠️ Could not start confirm notification:', notifErr);
-      }
-
-      console.log('⏳ Step 3: Waiting for device confirmation...');
+      console.log('⏳ Step 3: Waiting for flash erase / device confirmation...');
       try {
         const confirmStatus = await waitForConfirmation(deviceId);
         console.log('📩 Device confirmation response:', confirmStatus);
-        if (confirmStatus !== 0x02) {
-          throw new Error('Device rejected OTA start confirmation.');
-        }
       } catch (confirmErr) {
-        console.warn('⚠️ Confirm wait error (continuing payload transmission):', confirmErr.message);
+        console.warn('⚠️ Confirm wait timed out, proceeding with stream:', confirmErr.message);
       }
+
+      // Small delay after flash erase window
+      await new Promise(resolve => setTimeout(resolve, 500));
 
       console.log('📦 Step 4: Streaming firmware chunks to RAW_DATA (0xFE24)...');
       let offset = 0;
@@ -232,7 +240,7 @@ const OTAUpdateScreen = () => {
           Math.floor((currentBytes / firmwareBuffer.length) * 100),
         );
         setUploadProgress(progressPercent);
-        await new Promise(resolve => setTimeout(resolve, 45));
+        await new Promise(resolve => setTimeout(resolve, 50));
       }
 
       console.log('🏁 Step 5: Sending EOF (0x06) to 0xFE22...');
@@ -243,7 +251,7 @@ const OTAUpdateScreen = () => {
         UUID_BASE_ADDR,
         Array.from(eofPayload),
       );
-      await new Promise(resolve => setTimeout(resolve, 150));
+      await new Promise(resolve => setTimeout(resolve, 200));
 
       console.log('✅ Step 6: Sending Finish (0x07) to 0xFE22...');
       const finishPayload = buildBaseAddressPayload(0x07, 0x080000, 0);
