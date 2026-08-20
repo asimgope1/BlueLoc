@@ -22,9 +22,9 @@ import RNFS from 'react-native-fs';
 import BleManager from 'react-native-ble-manager';
 import {Buffer} from 'buffer';
 import {SafeAreaView} from 'react-native-safe-area-context';
-import DeviceList from './DeviceList';
-import RadarAnimation from './RadarAnimation';
-import CustomAlertModal from './CustomAlertModal';
+import DeviceList from '../components/DeviceList';
+import RadarAnimation from '../components/RadarAnimation';
+import CustomAlertModal from '../components/CustomAlertModal';
 import DocumentPicker, {
   DocumentPickerResponse,
   pick,

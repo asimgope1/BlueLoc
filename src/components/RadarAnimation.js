@@ -66,7 +66,7 @@ const RadarAnimation = () => {
   return (
     <View style={styles.container}>
       <Image
-        source={require('./assets/Images/bluetooth.png')}
+        source={require('../assets/images/bluetooth.png')}
         style={{
           tintColor: 'white',
           zIndex: 999,

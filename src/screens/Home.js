@@ -1,10 +1,13 @@
-import React from 'react';
+import React, {useState, useEffect, useRef} from 'react';
 import {
   View,
   Text,
   TouchableOpacity,
   StyleSheet,
   StatusBar,
+  BackHandler,
+  ToastAndroid,
+  Platform,
 } from 'react-native';
 import {SafeAreaView} from 'react-native-safe-area-context';
 import {useNavigation} from '@react-navigation/native';
@@ -25,17 +28,46 @@ const BluetoothSvgIcon = ({size = 52, color = '#ffffff'}) => (
 
 const Home = () => {
   const navigation = useNavigation();
+  const lastBackPress = useRef(0);
+
+  useEffect(() => {
+    const onBackPress = () => {
+      if (!navigation.isFocused()) {
+        return false;
+      }
+      const now = Date.now();
+      if (now - lastBackPress.current < 2000) {
+        BackHandler.exitApp();
+        return true;
+      }
+      lastBackPress.current = now;
+      if (Platform.OS === 'android') {
+        ToastAndroid.show('Press back again to exit', ToastAndroid.SHORT);
+      }
+      return true;
+    };
+
+    const backHandler = BackHandler.addEventListener(
+      'hardwareBackPress',
+      onBackPress,
+    );
+
+    return () => backHandler.remove();
+  }, [navigation]);
 
   return (
-    <SafeAreaView style={styles.container}>
+    <View style={styles.container}>
       <StatusBar barStyle="light-content" backgroundColor="#000865" />
 
       {/* Header Bar */}
-      <View style={styles.header}>
-        <Text style={styles.headerTitle}>Bluetooth Device</Text>
-      </View>
+      <SafeAreaView edges={['top']} style={styles.topSafeArea}>
+        <View style={styles.header}>
+          <Text style={styles.headerTitle}>Bluetooth Device</Text>
+        </View>
+      </SafeAreaView>
 
-      <View style={styles.content}>
+      <SafeAreaView edges={['bottom', 'left', 'right']} style={styles.contentSafeArea}>
+        <View style={styles.content}>
         {/* Bluetooth Icon */}
         <View style={styles.iconCircle}>
           <BluetoothSvgIcon size={52} color="#ffffff" />
@@ -65,18 +97,22 @@ const Home = () => {
           <Text style={styles.buttonText}>TMA201 & TMA202</Text>
         </TouchableOpacity>
       </View>
-    </SafeAreaView>
+      </SafeAreaView>
+    </View>
   );
 };
 
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#ffffff',
+    backgroundColor: '#F8FAFC',
+  },
+  topSafeArea: {
+    backgroundColor: '#000865',
   },
   header: {
     backgroundColor: '#000865',
-    paddingVertical: 18,
+    paddingVertical: 14,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -84,6 +120,9 @@ const styles = StyleSheet.create({
     fontSize: 20,
     fontWeight: 'bold',
     color: '#ffffff',
+  },
+  contentSafeArea: {
+    flex: 1,
   },
   content: {
     flex: 1,

@@ -29,7 +29,7 @@ const CustomAlertModal = ({
             {/* Circular Icon Badge */}
             <View style={styles.iconBadge}>
               <Image
-                source={require('./assets/Images/bluetooth.png')}
+                source={require('../assets/images/bluetooth.png')}
                 style={styles.badgeIcon}
                 resizeMode="contain"
               />

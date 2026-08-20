@@ -62,19 +62,32 @@ const QRSCANNER = ({onScan}) => {
     };
   }, [hasPermission, requestPermission]);
 
+  const [isMounted, setIsMounted] = useState(true);
+
+  useEffect(() => {
+    setIsMounted(true);
+    return () => {
+      setIsMounted(false);
+      setIsCameraActive(false);
+    };
+  }, []);
+
   const codeScanner = useCodeScanner({
     codeTypes: ['qr', 'ean-13'],
     onCodeScanned: codes => {
+      if (!isMounted) return;
       if (codes.length > 0) {
         const scannedData = codes[0].value;
         setLatestScannedData(scannedData);
         setIsCameraActive(false);
-        onScan(scannedData);
+        if (onScan) {
+          onScan(scannedData);
+        }
       }
     },
   });
 
-  if (device == null) {
+  if (!isMounted || device == null) {
     return (
       <View style={styles.container}>
         <Text style={styles.noDeviceText}>No Camera Device Found</Text>
@@ -92,12 +105,14 @@ const QRSCANNER = ({onScan}) => {
 
   return (
     <View style={styles.container}>
-      <Camera
-        style={StyleSheet.absoluteFill}
-        codeScanner={codeScanner}
-        device={device}
-        isActive={isCameraActive}
-      />
+      {isMounted && isCameraActive ? (
+        <Camera
+          style={StyleSheet.absoluteFill}
+          codeScanner={codeScanner}
+          device={device}
+          isActive={isCameraActive}
+        />
+      ) : null}
       {latestScannedData ? (
         <View style={styles.resultContainer}>
           <TextInput

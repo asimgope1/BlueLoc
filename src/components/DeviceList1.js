@@ -159,9 +159,7 @@ const DeviceList1 = ({
   };
 
   const connectableDevices = devices?.filter(
-    (device, index, self) =>
-      device.advertising?.isConnectable !== false &&
-      index === self.findIndex(d => d.id === device.id),
+    (device, index, self) => index === self.findIndex(d => d.id === device.id),
   );
 
   const handleDisconnect = () => {
@@ -467,6 +465,10 @@ const DeviceList1 = ({
         keyExtractor={item => item.id}
         renderItem={renderItem}
         contentContainerStyle={styles.listContainer}
+        initialNumToRender={8}
+        maxToRenderPerBatch={10}
+        windowSize={5}
+        removeClippedSubviews={Platform.OS === 'android'}
         ListEmptyComponent={
           <Text style={styles.emptyText}>No connectable devices found.</Text>
         }
@@ -635,14 +637,14 @@ const DeviceList1 = ({
                 <Text style={styles.fieldHeader}>{label}</Text>
                 <TextInput
                   style={styles.input}
-                  placeholder="Enter number with country code (+91XXXXXXXXXX)"
+                  placeholder="Enter phone number"
                   placeholderTextColor="#888"
                   keyboardType="phone-pad"
                   value={inputValues[key] || ''}
                   onChangeText={text =>
                     setInputValues(prev => ({...prev, [key]: text}))
                   }
-                  maxLength={13}
+                  maxLength={15}
                 />
               </View>
             ))}
@@ -651,14 +653,14 @@ const DeviceList1 = ({
             <Text style={styles.fieldHeader}>Emergency Number</Text>
             <TextInput
               style={styles.input}
-              placeholder="Enter Emergency Number (+91XXXXXXXXXX)"
+              placeholder="Enter emergency number"
               placeholderTextColor="#888"
               keyboardType="phone-pad"
               value={inputValues['0014'] || ''}
               onChangeText={text =>
                 setInputValues(prev => ({...prev, '0014': text}))
               }
-              maxLength={13}
+              maxLength={15}
             />
 
             {/* Speed → 0015 */}
