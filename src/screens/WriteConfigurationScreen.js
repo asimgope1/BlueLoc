@@ -65,6 +65,8 @@ const WriteConfigurationScreen = () => {
     '0015': '',
   });
 
+  const [adxlModalOpen, setAdxlModalOpen] = useState(false);
+  const [freqModalOpen, setFreqModalOpen] = useState(false);
   const [isWriting, setIsWriting] = useState(false);
   const [writeStats, setWriteStats] = useState({current: 0, total: 0});
   const [writeProgress, setWriteProgress] = useState(0);
